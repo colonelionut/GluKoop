@@ -48,7 +48,9 @@ The study uses all 30 virtual patients shipped with `simglucose==0.2.11`
 `params/vpatient_params.csv` and `params/Quest.csv`. The SHA-256 hashes of both
 files are recorded, so every result can be traced back to the exact same
 population. Of the 46 physiological parameters, 40 vary between patients; all
-are strictly positive.
+are strictly positive. The simulator actually uses 32 of them; the others are basal
+values or bookkeeping from the original identification. The meaning, unit and role
+of every column and state are documented in `docs/simglucose_parameters.md`.
 
 - **No post-hoc exclusions.** A patient is excluded only if its simulation fails
   numerically; every exclusion is reported.
@@ -56,8 +58,17 @@ are strictly positive.
   (n = 10 each) are descriptive only, since that sample size has little
   statistical power.
 - **Sanity check.** With no meals and steady-state basal insulin (`u2ss`), every
-  patient must stay at its basal glucose `Gb` for 24 hours, within a fixed
-  tolerance.
+  patient must stay at its basal glucose `Gb` for 24 hours, within a tolerance of
+  10⁻³ mg/dL. The observed drift is at most 2.4 · 10⁻⁹ mg/dL (median
+  4.2 · 10⁻¹⁰): numerical error from the finite digits of the CSV and the
+  integrator tolerance, kept bounded because the equilibrium is stable. The
+  tolerance is six orders of magnitude above this numerical noise and three below
+  the resolution of a CGM sensor (about 1 mg/dL), so it catches any real error (a
+  wrong unit, a wrongly recomputed steady state) and nothing else.
+- **Source hashes (SHA-256, `simglucose==0.2.11`).**
+  `vpatient_params.csv`: `662f3b684d160fdf485edd1d7196dd1cd85c14b53650b030fdb86aaa05bb2e50`;
+  `Quest.csv`: `30c73a4a0e406a8d8c08b33cf3e7573b9cee40f1d56b12bbe5c3aab3c73935b5`.
+  A test checks them at every run.
 
 ### Sensor and sampling
 
@@ -82,11 +93,14 @@ analyses are run is decided before any primary result is seen.
 
 ### Generation
 
-1. **Log-parameters.** The 40 varying parameters are strictly positive, so they are
+1. **Log-parameters.** Only the parameters the simulator uses are generated: the
+   28 that vary between patients, minus those tied to the steady state (`kp1`, `Ib`,
+   `u2ss`), which are recomputed (step 3). They are strictly positive, so they are
    log-transformed and modeled as multivariate normal, separately for each age
-   group. The 6 constant parameters are copied unchanged.
-2. **Covariance.** Each age group has 10 patients and 40 parameters (n < p), so the
-   sample covariance is singular (rank at most 9). It is estimated with
+   group. Constant parameters are copied unchanged; columns the simulator does not
+   use are recomputed from the steady state or dropped.
+2. **Covariance.** Each age group has 10 patients and 25 generated parameters
+   (n < p), so the sample covariance is singular (rank at most 9). It is estimated with
    Ledoit–Wolf shrinkage, which is full rank. A truncated SVD was rejected: it
    would confine every new patient to the 9-dimensional span of the 10 originals.
 3. **Steady state.** Quantities fixed by the steady-state conditions (initial state,
@@ -176,7 +190,10 @@ For the purpose of this project, we fix the following:
   are averaged over replicates.
 - **Noise.** Level 0 uses the unmodified GuardianRT noise model. Noise robustness
   is tested by scaling the noise by ×0, ×1 and ×2.
-- **Reproducibility.** Identical seeds must produce bit-identical time series.
+- **Reproducibility.** Identical seeds must produce bit-identical time series in
+  the same environment (same machine and package versions, pinned in
+  `requirements.txt`). Across environments, floating-point operations may run in a
+  different order, so the series must agree within a numerical tolerance.
 - **Recorded signals.** At every 5-minute step, the simulation engine records three
   glucose signals:
 
@@ -270,8 +287,9 @@ Everything learned from data (normalization, regularization, ARX orders, SVD
 truncation rank) is fitted on the d training days only and then applied unchanged
 elsewhere. Normalization uses one scaler per physical signal (glucose, insulin,
 carbohydrates, IOB, COB), applied identically to all lags of that signal: separate
-scalers per lag would break the exact shift structure of the models (Stage 4). Hyperparameters are selected by RMSE at 60 minutes against CGM on the
-validation day.
+scalers per lag would break the exact shift structure of the models (Stage 4).
+Hyperparameters are selected by RMSE at 60 minutes against CGM on the validation
+day.
 
 ### Lockbox and development data
 
@@ -514,8 +532,8 @@ frozen.
 ### Preconditions
 
 - Tier 1 and Tier 2 are frozen, and the freeze commit hash is recorded.
-- All unit tests pass: steady state of the 30 patients, bit-identical reproduction
-  from identical seeds, EDMD recovering the known eigenvalues of a system with a
+- All unit tests pass: steady state of the 30 patients, source hashes, reproduction
+  from identical seeds (bit-identical in the same environment), EDMD recovering the known eigenvalues of a system with a
   finite Koopman representation, the nesting test (EDMD with zero nonlinear
   coefficients reproduces ARX + IOB/COB over 24 steps), the normalized-filter test,
   and the split and scaler checks of Stage 3.
@@ -615,6 +633,26 @@ the follow-up MPC, which changes insulin independently of meals.
 
 *To be written.*
 
+## Numerical conventions
+
+These rules apply to all the code; they are also the checklist for code review.
+
+1. **No normal equations.** Least-squares problems are never solved through
+   (XᵀX)⁻¹Xᵀy, which squares the condition number: κ(XᵀX) = κ(X)². Glucose lags
+   are almost collinear, so κ(X) is large, and squaring it would destroy most of
+   the 16 significant digits of a float64. Least squares go through
+   `np.linalg.lstsq` (SVD on X itself), and ridge regression is solved as the
+   augmented least-squares problem [X ; √(λn) · D] θ ≈ [y ; 0], where D is the
+   identity with a zero for the unpenalized intercept.
+2. **Integer time.** Time is always an integer step index k. Minutes and days are
+   computed from it, never the other way round, so no data are ever indexed by a
+   floating-point time.
+3. **No float equality.** Floating-point results are compared with an explicit
+   tolerance (`np.isclose`, `np.allclose`), and the reason for each tolerance is
+   written next to it.
+4. **Pinned environment.** Package versions are pinned in `requirements.txt`, so
+   that results are reproducible bit for bit in the same environment.
+
 ## Protocol amendments
 
 Before the freeze, the protocol may change; every change is logged here. After the
@@ -623,3 +661,5 @@ freeze, any deviation is logged here and reported, never hidden.
 | Date       | Change                                                                       |
 |------------|------------------------------------------------------------------------------|
 | 2026-12-01 | Initial protocol |
+| 2026-12-05 | Parameter reference added (`docs/simglucose_parameters.md`); Stage 1b restricted to the 25 free parameters the simulator uses. |
+| 2026-12-05 | Steady-state tolerance (10⁻³ mg/dL) and source hashes recorded (Stage 1); reproducibility claim restricted to the same environment (Stages 2, 6); numerical conventions added. |
