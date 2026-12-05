@@ -13,15 +13,16 @@ from glukoop.patients import (
     steady_state_drift,
 )
 
-# Hashes of the source CSV files of simglucose==0.2.11, recorded in the
-# README. A hash cannot be split, hence the long lines.
+# Hashes of the source CSV files of simglucose==0.2.11, recorded in
+# PROTOCOL.md. A hash cannot be split, hence the long lines.
 EXPECTED_HASHES = {
     "vpatient_params.csv": "662f3b684d160fdf485edd1d7196dd1cd85c14b53650b030fdb86aaa05bb2e50",  # noqa: E501
     "Quest.csv": "30c73a4a0e406a8d8c08b33cf3e7573b9cee40f1d56b12bbe5c3aab3c73935b5",  # noqa: E501
 }
 
 # Six orders of magnitude above the observed numerical drift (~1e-9 mg/dL),
-# three below the resolution of a CGM sensor (~1 mg/dL); see README, Stage 1.
+# three below the resolution of a CGM sensor (~1 mg/dL); see PROTOCOL.md,
+# Stage 1.
 DRIFT_TOLERANCE = 1e-3
 
 PATIENTS = load_patients()
