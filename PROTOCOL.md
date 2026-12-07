@@ -51,7 +51,7 @@ analysis is run and when its test data are opened.
 |-------|----------|----------|
 | DPP | 2027-01-13 | Stages 1–7 on UVA/Padova S2008 (`simglucose`), level 0, noise ×1: the **primary analysis** (Stage 5), all five predictors, all four training lengths, the secondary metrics against CGM and G_sc, the error decomposition, the descriptive analyses and the physiological consistency check (Stage 7). A first version of the graphical interface (Stage 8). |
 | SCSS | to be confirmed | Level 1 (real-life variability); noise ×0 and ×2; replication on the Hovorka model; the event error rate; the IOB/COB sensitivity analysis; the pre-registered secondary analyses of Stage 7 (conformal prediction intervals, oracle predictor). |
-| Later | follow-up research | Stage 1b (extended population); replication on the Identifiable Virtual Patient and Sorensen models; the neural Koopman model; Koopman-based MPC. |
+| Later | follow-up research | A revised simulation setup (realistic eating patterns, unannounced carbohydrates, food-dependent absorption); Stage 1b (extended population); replication on the Identifiable Virtual Patient and Sorensen models; the neural Koopman model; Koopman-based MPC. |
 
 Rules that follow from the split:
 
@@ -179,9 +179,16 @@ inputs, which yields the time series of glucose, insulin and carbohydrates.
   | Snack     | 0.30        | 21:30 ± 30 min   | 10 ± 5 g                  |
 
 - **Therapy** (`BBController`). Basal insulin is constant, at the patient's
-  steady-state rate `u2ss · BW / 6000` U/min. A bolus is given exactly at meal
-  time: `carbs / CR`, plus a correction `(G − 140) / CF` only when glucose is
-  above 150 mg/dL. `CR` and `CF` are patient-specific, from `Quest.csv`.
+  steady-state rate `u2ss · BW / 6000` U/min. The bolus is `carbs / CR`, plus a
+  correction `(G − 140) / CF` only when glucose is above 150 mg/dL, where G is the
+  CGM reading. `CR` and `CF` are patient-specific, from `Quest.csv`. The controller
+  acts every 5 minutes and learns of a meal only after the step in which it was
+  announced, so the bolus starts 0–5 minutes after the meal and is delivered
+  evenly over the next 5-minute step.
+- **Eating.** A meal is announced as a single amount; the patient model then eats
+  it at a constant 5 g/min (`EAT_RATE`), so a 70 g lunch lasts 14 minutes.
+  Digestion (stomach, then gut) adds a further delay: across the 30 patients, a
+  50 g meal raises plasma glucose by 5 mg/dL only 9–26 minutes after it starts.
 
 One could say that these representations do not reflect reality: carbohydrate
 counting is perfect, the bolus is an exact scaled copy of the meal, and the
@@ -228,13 +235,32 @@ For the purpose of this project, we fix the following:
 
   | Signal | Meaning                                         | Source                                  |
   |--------|-------------------------------------------------|-----------------------------------------|
-  | G_p    | Plasma glucose: the clinical ground truth       | `state[3] / Vg`, read in our own loop   |
-  | G_sc   | Subcutaneous glucose, noise-free                | the `BG` column of `simglucose`         |
-  | CGM    | G_sc plus sensor noise: what a device measures  | the `CGM` column of `simglucose`        |
+  | G_p    | Plasma glucose: the clinical ground truth       | `state[3] / Vg`                         |
+  | G_sc   | Subcutaneous glucose, noise-free                | `state[12] / Vg`                        |
+  | CGM    | G_sc plus sensor noise: what a device measures  | clip(G_sc + s · ε, 39, 600)             |
 
-  Note that the `BG` column of `simglucose` is not plasma glucose: it is
-  subcutaneous glucose, which follows plasma glucose with a delay
-  (dG_sc/dt = k_sc · (G_p − G_sc)).
+  All three are instantaneous values at t = 5k, read in our own loop (below);
+  s ∈ {0, 1, 2} is the noise level and ε the GuardianRT noise. Note that what
+  `simglucose` calls `BG` is not plasma glucose: it is subcutaneous glucose,
+  which follows plasma glucose with a delay (dG_sc/dt = k_sc · (G_p − G_sc)).
+  The logged inputs at step k are the insulin delivered over [5k, 5k + 5) (U,
+  basal plus bolus) and the carbohydrates announced in that window (g).
+
+### Our simulation loop
+
+The patient model is `simglucose`'s `T1DPatient`, unchanged. The loop around it
+(meals, sensor, controller) is our own, because `simglucose`'s loop does not record
+plasma glucose and does not let us control the random numbers. The rule: **by
+default, our loop does what `simglucose` does; it departs from it only where
+`simglucose` is wrong or contradicts this protocol, and every departure is listed
+here.**
+
+| `simglucose`                                                                 | Our loop                                                                     | Why                                                                                       |
+|------------------------------------------------------------------------------|------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| Glucose and CGM recorded as 5-minute averages (the CGM average mixes 4/5 of the previous reading with 1/5 of the new one) | Instantaneous values at t = 5k; the controller also reads the instantaneous CGM | No device produces the averaged signal, and the ground truth must refer to a precise time |
+| Sensor noise drawn from the sensor's own random generator, one per simulation | The same noise model (`CGMNoise`), seeded by us; CGM = G_sc + s · ε with the same ε for every s | Common random numbers: noise levels ×0, ×1, ×2 differ only in s, not in luck            |
+| `RandomScenario` draws meals from its table (and discards the first day's scenario when the simulation starts at midnight) | Our own generator, with the same table, at the same 1-minute resolution, seeded from (patient, replicate) | Order-independent seeds; meals shared across noise levels, fidelity levels and simulators |
+| Pump rounds each rate to 0.05 pmol/min (intended: 0.05 U)                    | No rounding                                                                  | The rounding is about 10⁻⁵ U/min and has no measurable effect                            |
 
 ### Computation
 
@@ -705,6 +731,13 @@ the truth reveals differences that scoring against CGM hides.
 - **Error decomposition:** comparing the scores against CGM, G_sc and G_p separates
   the share of the error due to sensor noise (CGM → G_sc) from the share due to the
   physiological delay (G_sc → G_p).
+- **Information horizon.** Predictors see only CGM, which lags plasma glucose by
+  the subcutaneous time constant 1/k_sc (7–20 minutes across the 30 patients). At
+  the 60-minute primary horizon, a predictor therefore estimates G_p about
+  67–80 minutes after its last direct information about it. This makes the task
+  harder for every predictor alike, so the comparison stays fair, and it is what a
+  real device faces. Part of every model's error comes from the sensor, not from
+  the model; the error decomposition above measures that part.
 - **Event error rate:** an event-level metric modeled on the word error rate used
   in speech recognition, (S + D + I) / N, computed on G_p. A deletion is a real
   hypoglycemia the predictor missed, an insertion is a false alarm, a substitution
@@ -804,6 +837,15 @@ Known in advance, and reported with the results:
   configurations (few lags, strong regularization). The rule is the same for every
   predictor, so the comparison stays fair, but the d = 3 results may understate
   what a richer model could do with 3 days of data.
+- **Simulated eating.** Meals follow `simglucose`'s standard `RandomScenario`
+  table for every patient: three main meals with probability 0.95 and mean sizes
+  that do not depend on body weight (a 24 kg child and a 111 kg adult have the
+  same mean dinner). Real eating is more irregular: skipped breakfasts, larger
+  evening meals, small unannounced carbohydrates (a coffee with milk). Every meal
+  is eaten at 5 g/min, whatever the food, and absorption does not depend on the
+  glycemic index. We keep the standard setup for comparability with prior
+  `simglucose` studies; since all predictors are evaluated on identical meal
+  sequences, this limits external validity, not the fairness of the contrast.
 - **Phases.** SCSS is run after the DPP result is known. All SCSS analyses are fixed
   in this protocol beforehand, but the operational setup of the Hovorka simulation
   (Tier 2) is fixed later, with the DPP result already known.
@@ -841,3 +883,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-05 | Scope and phases added (DPP, SCSS, later); one lockbox per phase. Primary analysis fixed (UVA/Padova, level 0, noise ×1); α = 0.05; Holm families (four superiority tests, four TOST tests, one per d); threshold d* defined. Tier 1 frozen by the tag `tier1-freeze`. Computation plan (Stage 2). Pre-registered secondary analyses: conformal prediction intervals and oracle predictor (Stage 7). Limitations section. Protocol moved from `README.md` to `PROTOCOL.md`. |
 | 2026-12-05 | Clinical superiority (δ_i < −0.05, one-sided Wilcoxon, α = 0.025) made primary, with threshold d_clin; statistical superiority kept as secondary, with threshold d_stat; three Holm families; table for reading the tests together (Stage 5). |
 | 2026-12-05 | Confidence interval changed from a bootstrap interval for the median to the Hodges–Lehmann interval (inversion of the Wilcoxon test), consistent with the test and estimator (Stage 5). Oracle starts from a full copy of the `T1DPatient` object, including the meal in progress (Stage 7). |
+| 2026-12-07 | Stage 2 corrected to what `simglucose` actually does (bolus timing, eating at 5 g/min); our own simulation loop and its departures from `simglucose` listed; recorded signals defined as instantaneous values from our loop; information horizon added to the ground truth (Stage 7); simulated eating added to the limitations; revised simulation setup added to later work. No change to the primary analysis. |
