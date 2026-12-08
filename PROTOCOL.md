@@ -69,9 +69,10 @@ Rules that follow from the split:
 
 The study uses all 30 virtual patients shipped with `simglucose==0.2.11`
 (`adolescent#001–010`, `adult#001–010`, `child#001–010`), taken from
-`params/vpatient_params.csv` and `params/Quest.csv`. The SHA-256 hashes of both
-files are recorded, so every result can be traced back to the exact same
-population. Of the 46 physiological parameters, 40 vary between patients; all
+`params/vpatient_params.csv` and `params/Quest.csv`, with the sensor noise
+parameters of `params/sensor_params.csv`. The SHA-256 hashes of the three files
+are recorded, so every result can be traced back to the exact same population and
+sensor. Of the 46 physiological parameters, 40 vary between patients; all
 are strictly positive. The simulator actually uses 32 of them; the others are basal
 values or bookkeeping from the original identification. The meaning, unit and role
 of every column and state are documented in `docs/simglucose_parameters.md`.
@@ -91,7 +92,8 @@ of every column and state are documented in `docs/simglucose_parameters.md`.
   wrong unit, a wrongly recomputed steady state) and nothing else.
 - **Source hashes (SHA-256, `simglucose==0.2.11`).**
   `vpatient_params.csv`: `662f3b684d160fdf485edd1d7196dd1cd85c14b53650b030fdb86aaa05bb2e50`;
-  `Quest.csv`: `30c73a4a0e406a8d8c08b33cf3e7573b9cee40f1d56b12bbe5c3aab3c73935b5`.
+  `Quest.csv`: `30c73a4a0e406a8d8c08b33cf3e7573b9cee40f1d56b12bbe5c3aab3c73935b5`;
+  `sensor_params.csv`: `a8b514dde8ccaae1e5ec07c127fcadbfce05db03d1f95a1eecb0c97035e9872c`.
   A test checks them at every run.
 
 ### Sensor and sampling
@@ -183,26 +185,36 @@ inputs, which yields the time series of glucose, insulin and carbohydrates.
   correction `(G − 140) / CF` only when glucose is above 150 mg/dL, where G is the
   CGM reading. `CR` and `CF` are patient-specific, from `Quest.csv`. The controller
   acts every 5 minutes and learns of a meal only after the step in which it was
-  announced, so the bolus starts 0–5 minutes after the meal and is delivered
-  evenly over the next 5-minute step.
+  announced, so the bolus starts 1–5 minutes after the meal and is delivered
+  evenly over the next 5-minute step. It never treats a hypoglycemia.
 - **Eating.** A meal is announced as a single amount; the patient model then eats
   it at a constant 5 g/min (`EAT_RATE`), so a 70 g lunch lasts 14 minutes.
   Digestion (stomach, then gut) adds a further delay: across the 30 patients, a
   50 g meal raises plasma glucose by 5 mg/dL only 9–26 minutes after it starts.
+- **Hypoglycemia treatment (added by us).** When CGM falls below 70 mg/dL, the
+  patient eats 15 g of fast carbohydrates and treats again only if CGM is still
+  below 70 mg/dL 15 minutes later: the "15-15 rule" of the American Diabetes
+  Association. Rescue carbohydrates are never bolused and are recorded separately
+  from meals. Without this rule, `BBController` and S2008 (which has no
+  counterregulation) let plasma glucose fall to 0 mg/dL and stay there; the
+  evidence is in `docs/simglucose_audit.md`.
 
 One could say that these representations do not reflect reality: carbohydrate
 counting is perfect, the bolus is an exact scaled copy of the meal, and the
 patient's physiology is identical every day. This is why the simulation is run at
 two levels of fidelity:
 
-- **Level 0 (S2008 as is).** The default `simglucose` setting described above.
-  This is the easiest case for any model, and the setting of the primary analysis
-  (DPP).
+- **Level 0 (S2008, ideal patient).** The default `simglucose` setting described
+  above, plus the hypoglycemia treatment applied exactly by the guideline,
+  immediately, day and night. This is the easiest case for any model, and the
+  setting of the primary analysis (DPP).
 - **Level 1 (S2008 with real-life variability; SCSS).** On top of level 0:
   carbohydrate-counting errors (the bolus is computed from a declared amount drawn
   uniformly between −30% and +20% of the true amount), day-to-day variation of the
-  insulin absorption parameters `kd`, `ka1`, `ka2` (±30%), and an intraday profile
-  of insulin sensitivity, with values taken from the published literature.
+  insulin absorption parameters `kd`, `ka1`, `ka2` (±30%), an intraday profile
+  of insulin sensitivity, and real-life hypoglycemia treatment (overtreatment,
+  delayed or missed treatment at night, rescue carbohydrates not logged), with
+  values taken from the published literature.
 
 All level-1 values are fixed here, before any simulation is run.
 
@@ -261,6 +273,9 @@ here.**
 | Sensor noise drawn from the sensor's own random generator, one per simulation | The same noise model (`CGMNoise`), seeded by us; CGM = G_sc + s · ε with the same ε for every s | Common random numbers: noise levels ×0, ×1, ×2 differ only in s, not in luck            |
 | `RandomScenario` draws meals from its table (and discards the first day's scenario when the simulation starts at midnight) | Our own generator, with the same table, at the same 1-minute resolution, seeded from (patient, replicate) | Order-independent seeds; meals shared across noise levels, fidelity levels and simulators |
 | Pump rounds each rate to 0.05 pmol/min (intended: 0.05 U)                    | No rounding                                                                  | The rounding is about 10⁻⁵ U/min and has no measurable effect                            |
+| No hypoglycemia treatment; the episode is stopped when glucose falls below 10 mg/dL | The 15-15 rule on CGM; rescue carbohydrates never bolused, recorded apart from meals | Without it, plasma glucose reaches 0 mg/dL and stays there (S2008 has no counterregulation), and a 29-day series cannot be stopped |
+
+The evidence for these departures, with figures, is in `docs/simglucose_audit.md`.
 
 ### Computation
 
@@ -327,6 +342,10 @@ At time k, a predictor sees glucose, insulin and carbohydrates up to and includi
 k. Over the prediction horizon, future inputs are set to the constant basal rate and
 zero carbohydrates. Future meals and boluses are never visible: in `simglucose`, the
 bolus is computed from the meal, so a future bolus would reveal a future meal.
+
+Rescue carbohydrates are part of the carbohydrate record at level 0 (the ideal
+patient logs them) and are invisible to every predictor at level 1 (in real life
+they are rarely logged).
 
 The only glucose signal a predictor ever sees is CGM, in training, tuning and
 testing alike. The true glucose signals (G_p and G_sc) exist only in simulation:
@@ -665,7 +684,9 @@ code, including EDMD, is developed and debugged on seed 0; nothing seen then can
 influence an inferential decision.
 
 Tier 1 is frozen by the git tag `tier1-freeze`, which dates it and cannot be moved
-without the change being visible. Tier 2 is frozen by a second tag,
+without the change being visible. The amendment of 2026-12-08 (hypoglycemia
+treatment at level 0), made before any predictor existed, is frozen by
+`tier1-freeze-v2`. Tier 2 is frozen by a second tag,
 `protocol-freeze`, before any official replicate is simulated. From that point on,
 nothing in Stages 1–5 changes.
 
@@ -768,8 +789,9 @@ lowers glucose and carbohydrates raise it.
 
 This check matters specifically in our data: under `BBController`, every meal bolus
 equals carbs / CR, so the insulin and carbohydrate columns are almost collinear.
-Only correction boluses and basal insulin break the collinearity, and the
-carbohydrate-counting errors of level 1 break it further. The net effect of a meal
+Only correction boluses, basal insulin and the rescue carbohydrates (which carry no
+bolus) break the collinearity, and the carbohydrate-counting errors of level 1
+break it further. The net effect of a meal
 with its bolus is identifiable; the separate effects of insulin and carbohydrates
 are poorly identifiable, and a model may even learn that insulin raises glucose.
 This does not hurt open-loop prediction under the same therapy, but it would break
@@ -846,6 +868,13 @@ Known in advance, and reported with the results:
   glycemic index. We keep the standard setup for comparability with prior
   `simglucose` studies; since all predictors are evaluated on identical meal
   sequences, this limits external validity, not the fairness of the contrast.
+- **Simulator.** S2008 has no counterregulation and was validated on single
+  meals; we simulate 29 continuous days, as is common practice with `simglucose`.
+  The meal boluses of `BBController` overshoot on net in all 30 patients, most of
+  all in children, who need up to 95 g/day of rescue carbohydrates; child#008
+  also reaches plasma glucose above the sensor's 600 mg/dL ceiling, which
+  `BBController` corrects only at meals (`docs/simglucose_audit.md`). These are
+  properties of the data-generating setup, shared by all predictors.
 - **Phases.** SCSS is run after the DPP result is known. All SCSS analyses are fixed
   in this protocol beforehand, but the operational setup of the Hovorka simulation
   (Tier 2) is fixed later, with the DPP result already known.
@@ -884,3 +913,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-05 | Clinical superiority (δ_i < −0.05, one-sided Wilcoxon, α = 0.025) made primary, with threshold d_clin; statistical superiority kept as secondary, with threshold d_stat; three Holm families; table for reading the tests together (Stage 5). |
 | 2026-12-05 | Confidence interval changed from a bootstrap interval for the median to the Hodges–Lehmann interval (inversion of the Wilcoxon test), consistent with the test and estimator (Stage 5). Oracle starts from a full copy of the `T1DPatient` object, including the meal in progress (Stage 7). |
 | 2026-12-07 | Stage 2 corrected to what `simglucose` actually does (bolus timing, eating at 5 g/min); our own simulation loop and its departures from `simglucose` listed; recorded signals defined as instantaneous values from our loop; information horizon added to the ground truth (Stage 7); simulated eating added to the limitations; revised simulation setup added to later work. No change to the primary analysis. |
+| 2026-12-08 | Hypoglycemia treatment added to level 0 (15-15 rule on CGM, rescue carbohydrates never bolused, recorded apart from meals, visible to predictors at level 0) and real-life hypoglycemia treatment to level 1, because without it plasma glucose reaches 0 mg/dL in S2008 under `BBController`. Decided on simulated glucose traces of the development replicate only; no predictor existed. Changes the definition of level 0 (Tier 1), so Tier 1 is re-frozen by `tier1-freeze-v2`. Also: bolus delay corrected to 1–5 minutes; sensor parameters hashed (Stage 1); simulator limitations added; audit with figures in `docs/simglucose_audit.md`. |
