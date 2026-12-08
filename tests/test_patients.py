@@ -18,6 +18,7 @@ from glukoop.patients import (
 EXPECTED_HASHES = {
     "vpatient_params.csv": "662f3b684d160fdf485edd1d7196dd1cd85c14b53650b030fdb86aaa05bb2e50",  # noqa: E501
     "Quest.csv": "30c73a4a0e406a8d8c08b33cf3e7573b9cee40f1d56b12bbe5c3aab3c73935b5",  # noqa: E501
+    "sensor_params.csv": "a8b514dde8ccaae1e5ec07c127fcadbfce05db03d1f95a1eecb0c97035e9872c",  # noqa: E501
 }
 
 # Six orders of magnitude above the observed numerical drift (~1e-9 mg/dL),

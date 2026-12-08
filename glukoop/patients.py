@@ -11,7 +11,7 @@ from simglucose.patient.t1dpatient import Action, T1DPatient
 
 # Located inside the installed package, so no hard-coded paths.
 PARAMS_DIR = files("simglucose") / "params"
-SOURCES = ("vpatient_params.csv", "Quest.csv")
+SOURCES = ("vpatient_params.csv", "Quest.csv", "sensor_params.csv")
 GROUPS = ("adolescent", "adult", "child")
 
 
@@ -71,7 +71,7 @@ class Patient:
 
 
 def source_hashes():
-    """SHA-256 of the two source CSV files: proof of the population used."""
+    """SHA-256 of the source CSV files: proof of the population and sensor."""
     return {
         f: sha256((PARAMS_DIR / f).read_bytes()).hexdigest() for f in SOURCES
     }
