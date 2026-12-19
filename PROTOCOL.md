@@ -380,6 +380,12 @@ per patient and replicate. The history before an origin may reach into the embar
 day, since a real device would have those past measurements; it is never used for
 training.
 
+On the validation day (Stage 5), a configuration is scored from every origin k of
+the day whose 60-minute target k + 12 is still in the day: 288 − 12 = 276 origins.
+Their history may reach into the days before. The model being scored is trained on
+the first d − 1 days of the window only, so all its training targets fall before
+the validation day.
+
 ### Preprocessing
 
 Everything learned from data (normalization, regularization, ARX orders, SVD
@@ -928,3 +934,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-07 | Stage 2 corrected to what `simglucose` actually does (bolus timing, eating at 5 g/min); our own simulation loop and its departures from `simglucose` listed; recorded signals defined as instantaneous values from our loop; information horizon added to the ground truth (Stage 7); simulated eating added to the limitations; revised simulation setup added to later work. No change to the primary analysis. |
 | 2026-12-08 | Hypoglycemia treatment added to level 0 (15-15 rule on CGM, rescue carbohydrates never bolused, recorded apart from meals, visible to predictors at level 0) and real-life hypoglycemia treatment to level 1, because without it plasma glucose reaches 0 mg/dL in S2008 under `BBController`. Decided on simulated glucose traces of the development replicate only; no predictor existed. Changes the definition of level 0 (Tier 1), so Tier 1 is re-frozen by `tier1-freeze-v2`. Also: bolus delay corrected to 1–5 minutes; sensor parameters hashed (Stage 1); simulator limitations added; audit with figures in `docs/simglucose_audit.md`. |
 | 2026-12-19 | DPP deadline set to 2026-12-31 (was 2027-01-13); [list of Stage 7 analyses deferred or kept, see below]. "Simulator-to-real transfer" added to Limitations. Related exploratory work on real data (GlucoWatch/MetaboNet) is described in `README.md` only: it is exploratory and post hoc, not part of the pre-registered analysis, and influences no frozen decision. Tier 1 unchanged (no new freeze tag). |
+| 2026-12-19 | Validation origins fixed (Stage 3, Prediction origins): every origin of the validation day whose 60-minute target is still in the day (276 origins); the tuning model is trained on the first d − 1 days of the window, with all targets before the validation day. Operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
