@@ -21,7 +21,7 @@ The full study design (pre-registered decisions, statistics, phases) is in
 | 3–7 | Data splits, predictors, tuning, evaluation, statistics | planned |
 | 8 | Graphical interface | planned |
 
-The first phase (DPP, 31 December 2027) covers the primary analysis on UVA/Padova;
+The first phase (DPP, 31 December 2026) covers the primary analysis on UVA/Padova;
 see "Scope and phases" in the protocol.
 
 ## Installation
