@@ -399,6 +399,13 @@ same rule.
   device has; on real data, published values for insulin action and carbohydrate
   absorption would take their place (see Limitations).
 
+Result (2026-12-19, docs/time_constants.md): the medians over the 30 patients are
+ T_insulin = 135.3 min and T_meal = 112.7 min (58 g), so τ_IOB = 132.8 min and 
+ τ_COB = 110.2 min. Across patients T_insulin ranges from 90.2 to 216.4 min and 
+ T_meal from 76.4 to 183.5 min; for the smallest and largest meal T_meal shifts 
+ by about −5 and +6 min. Both τ are Tier 2 constants and are frozen with protocol-freeze
+
+
 ### Prediction origins
 
 Predictions are made from every 5-minute sample of the test window whose full
@@ -975,3 +982,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-19 | DPP deadline set to 2026-12-31 (was 2027-01-13); [list of Stage 7 analyses deferred or kept, see below]. "Simulator-to-real transfer" added to Limitations. Related exploratory work on real data (GlucoWatch/MetaboNet) is described in `README.md` only: it is exploratory and post hoc, not part of the pre-registered analysis, and influences no frozen decision. Tier 1 unchanged (no new freeze tag). |
 | 2026-12-19 | Validation origins fixed (Stage 3, Prediction origins): every origin of the validation day whose 60-minute target is still in the day (276 origins); the tuning model is trained on the first d − 1 days of the window, with all targets before the validation day. Operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
 | 2026-12-19 | IOB/COB defined (insulin above basal and announced carbohydrates, filtered from 0, unit DC gain); rule for their time constants fixed before any of them was computed (Stage 3, Derived inputs). Lockbox implemented as a split of each file right after the simulation (Stage 3, Lockbox and development data); no training code existed. Official replicates 1–5 were simulated (Stage 2c) before `protocol-freeze`: the simulation depends on no Tier 2 parameter, and no model, tuning or comparison has used them; the freeze sentence of Stage 5 now says so. "Simulator-to-real transfer" moved into Limitations. All operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
+| 2026-12-19 | Time constants computed by the Stage 3 rule: τ_IOB 132.8 min, τ_COB 110.2 min. No predictor was run. Tier 1 unchanged |
