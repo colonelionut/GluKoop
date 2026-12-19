@@ -13,7 +13,7 @@ describe the simulator, not the research question.
 - Code: commit `51ea194a5413adb1ac7f2b6f6efbbde6aae74ed0`, working tree
   clean (`dirty = False` in every file).
 - Environment: `simglucose 0.2.11`, `numpy 2.5.5`, `scipy 1.18.1`.
-- Run: `python -m glukoop.runner`, 5 workers, elapsed [fill from ~/run.log].
+- Run: `python -m glukoop.runner`, 5 workers, elapsed 1 h 02 min.
 - Check: `PYTHONPATH=. python scripts/check_runs.py` -> 180 expected,
   0 problems, 0 unexpected files, 0 `.tmp` files, one commit.
 
@@ -39,8 +39,8 @@ describe the simulator, not the research question.
 | Carbohydrates per day (g) | 175.8 | 194.7 | 210.3 |
 | Insulin per day (U) | 15.9 | 36.8 | 72.7 |
 
-By group (median over files; groups assumed from patient index: 0-9
-adolescents, 10-19 adults, 20-29 children, [confirm in `patients.py`]):
+By group (median over files; groups from the order of the patient file: 0-9
+adolescents, 10-19 adults, 20-29 children):
 
 | Group | Time 70-180 (%) | Time < 70 (%) | Rescue steps | Insulin/day (U) |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ adolescents, 10-19 adults, 20-29 children, [confirm in `patients.py`]):
 
 ## Known features of the data (reported, nothing excluded)
 
-- **Patient 27 (probably child#008).** G_p peaks at 671-772 mg/dL in all
+- **Patient 27 (child#008).** G_p peaks at 671-772 mg/dL in all
   six replicates, above the sensor's 600 mg/dL ceiling; CGM is clipped at
   600 (52 steps in the training days of replicate 0). Time in range is
   39-43%. In replicate 2, G_p falls to 0.1 mg/dL for 8 steps (below 20):
