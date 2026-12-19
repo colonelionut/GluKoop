@@ -64,6 +64,83 @@ requirements.txt       pinned environment
 pyproject.toml         pytest and ruff settings
 ```
 
+## Related exploratory work
+
+As part of the GlucoWatch (GlucoseDAO) open-source workshop, I contributed a
+Koopman-based glucose forecaster, merged as
+[PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32). It is an EDMD with
+a 19-entry dictionary (a constant, 12 glucose lags and 6 quadratic terms). Its
+operator was first fitted on 30 UVA/Padova virtual patients only; after
+evaluation on real data, the maintainers refitted it on 1,356 real MetaboNet
+training subjects (PR #43).
+
+The forecaster was evaluated on real CGM data, by me on the MetaboNet v1.3 test
+split (351 subjects) and by the maintainers on 165 held-out people. This work is
+exploratory: it was not pre-registered, and its data, horizons (30-120 minutes)
+and metrics (MARD, RMSE) differ from the primary analysis, so its numbers are
+not comparable with it. Main findings:
+
+- Against the app's previous linear trend, the simulation-fitted model was better
+  for 155 / 160 / 165 of 165 people at 30 / 60 / 120 min (MARD 21.7% vs 31.5% at
+  60 min).
+- It trails the trained forecasters (CITRAS-FM, Kron LSTM, Timestral) by 2.2 /
+  4.3 / 6.4 MARD points, even when they use glucose only, and on stable glucose
+  histories it was behind last value at 60-120 minutes.
+- With the same 19-entry dictionary refitted on real data, Koopman is
+  practically equal to a linear AR model on one hour of glucose (RMSE 22.56 /
+  37.07 / 49.68 vs 22.69 / 37.35 / 49.85 mg/dL); a richer dictionary of 400
+  random features improves on the linear model by about 3%.
+- Refitting the same dictionary on real data instead of simulation lowers RMSE
+  by 9.4% / 5.7% / 3.1%, which is a measurable simulator-to-real gap, not a
+  total failure.
+
+On real data, then, Koopman is roughly equivalent to linear predictors. This is
+consistent with the equivalence margin of the protocol (+-5%), but it is not a
+test of it, and the primary analysis does not guarantee the same ordering on
+real data (see "Limitations" in the protocol).
+
+
+## Future proposals
+
+### Is a better model possible?
+
+Yes, but the evidence suggests a few percent, not a different league. The real-data
+results above (MetaboNet, 351 subjects) bound what each ingredient can bring:
+
+| Ingredient | Gain in RMSE at 30 / 60 / 120 min | Source |
+|---|---|---|
+| Real data instead of simulation, same 19-entry dictionary | -9.4% / -5.7% / -3.1% | PR #32 follow-up |
+| Richer dictionary (400 random Fourier features) over linear | -2.7% / -3.6% / -3.2% | PR #32 follow-up |
+| Extra inputs (6 h context, insulin, carbohydrates, time of day) | -0.4% / -0.6% / -0.9% | PR #32 follow-up |
+| Adaptation to the person (returning subjects) | about -2% to -4% | PR #32 follow-up |
+
+Three conclusions follow. The largest single gain was removing the
+simulator-to-real gap, not adding model capacity. Insulin and carbohydrate inputs
+add little over the glucose history in these data. And the trained forecasters
+(CITRAS-FM, Kron LSTM, Timestral) stay 2.2 / 4.3 / 6.4 MARD points ahead of the
+light Koopman model even on glucose alone, so some of the remaining headroom is in
+how the glucose history is used, not in the inputs. Whether a Koopman model can
+close that gap is open. Note that a squared-error fit favors RMSE over MARD; a
+refit weighting each target by 1/y^2, or fitting in log glucose, may serve MARD
+better.
+
+### Proposals
+
+1. **More realistic simulation.** The SCSS phase of the protocol adds real-life
+   variability (carbohydrate-counting errors, day-to-day insulin absorption,
+   realistic hypoglycemia treatment), noise at x0 and x2, and a replication on the
+   Hovorka model. Later phases add unannounced carbohydrates and food-dependent
+   absorption, and replication on two further simulators, so that a result is not an
+   artifact of one set of equations.
+  
+2. **Personalization.** Adapting a shared operator to one person's own history, by
+   ridge toward the population weights, helped returning subjects. This links
+   directly to the project's question of how many days of data are needed.
+
+None of these is part of the primary analysis. Anything run after its result is
+known is reported as secondary. 
+
+
 ## Running
 
 From the project root, with the environment activated:
