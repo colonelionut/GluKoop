@@ -371,6 +371,33 @@ same rule.
   steady state, and the first samples whose lags would reach before the window are
   dropped (burn-in). For the test, the filters run continuously from the start of
   the training window, through the embargo, into the test days, as on a real device.
+- **Definitions.** IOB is the filtered insulin above the patient's basal rate,
+  starting at 0; COB is the filtered announced carbohydrates (meals and rescue at
+  level 0), starting at 0. Both are first-order filters with unit DC gain,
+  x_k = α x_{k−1} + (1 − α) u_{k−1}, α = exp(−Δt / τ), Δt = 5 min. Working on the
+  excess over basal leaves the linear models unchanged (the unpenalized intercept
+  absorbs the constant) and keeps the quadratic observables of EDMD better
+  conditioned; it matches the minimal model, where insulin action is defined
+  relative to basal. On real data, the basal rate follows an hourly program, and
+  the excess is taken against that program.
+- **Rule for the time constants (Tier 2).** Each time constant is matched to the
+  simulator's own pathway from input to effect, by impulse experiments on the 30
+  patients, without any predictor and without any simulated replicate. For
+  insulin, the response is the insulin action on glucose utilization X (simglucose
+  state x7) after a bolus given from the basal steady state; for carbohydrates, it
+  is the rate of appearance of glucose Ra after a meal of the median size of the
+  meal generator, eaten as the generator eats it. Each response is taken as the
+  difference from a basal-only control run of the same patient, over a duration
+  doubled until its mean residence time T = Σ t r(t) / Σ r(t), measured from the
+  start of the input step, changes by less than 0.1%. Since insulin kinetics are
+  linear, boluses of 1 U and 5 U must give the same T; this is checked. The
+  discrete filter has mean delay Δt / (1 − α), so α = 1 − Δt / T and
+  τ = −Δt / ln(1 − Δt / T). The median of T over the 30 patients gives one τ for
+  all patients and predictors. The spread across patients, and T for the smallest
+  and largest meals of the generator (Ra is nonlinear in the meal size), are
+  reported but choose nothing. These values use simulator states that no real
+  device has; on real data, published values for insulin action and carbohydrate
+  absorption would take their place (see Limitations).
 
 ### Prediction origins
 
@@ -400,9 +427,20 @@ day.
 
 - An extra development replicate (seed 0), simulated in the same way, is used for
   all debugging and exploration. It is not part of the final analysis.
-- The simulator writes the test days to a separate file. Training and tuning code
-  never receive it; only the final evaluation loads it, and every load is logged.
-  The final log must show exactly one opening.
+- The test days are kept in a separate file. `scripts/split_lockbox.py` splits
+  every simulation file, right after the simulation and before any training code
+  exists, into a training part (days 1–22, training and embargo) and a lockbox
+  part (days 23–29); the 29-day originals stay in `data/raw/primary/` and are read
+  by that script only. The script checks that the two parts rebuild the original
+  exactly and that no test day repeats a training day, and records the SHA-256
+  hash of every lockbox file in `docs/lockbox.sha256`.
+- Training and tuning code read only the training part (`glukoop.data.load_train`);
+  the whole series of the development replicate is read by `load_development`,
+  which refuses any other replicate. Only the final evaluation opens the lockbox
+  (`open_lockbox`): it refuses to run before `protocol-freeze`, with a modified
+  tree, for the development replicate, or for a file whose hash does not match,
+  and it writes the opening to `docs/lockbox_access.log` before reading any data.
+  A second opening is refused: the final log must show exactly one.
 - Automated tests check that training and test indices are disjoint, at least 288
   steps apart; that the scaler was fitted on training indices only; and that no
   test day is identical to a training day.
@@ -693,8 +731,9 @@ Tier 1 is frozen by the git tag `tier1-freeze`, which dates it and cannot be mov
 without the change being visible. The amendment of 2026-12-08 (hypoglycemia
 treatment at level 0), made before any predictor existed, is frozen by
 `tier1-freeze-v2`. Tier 2 is frozen by a second tag,
-`protocol-freeze`, before any official replicate is simulated. From that point on,
-nothing in Stages 1–5 changes.
+`protocol-freeze`, before any official replicate is used by any model; the
+simulation itself depends on no Tier 2 parameter. From that point on, nothing in
+Stages 1–5 changes.
 
 ## Stage 6: Final evaluation
 
@@ -884,19 +923,19 @@ Known in advance, and reported with the results:
 - **Phases.** SCSS is run after the DPP result is known. All SCSS analyses are fixed
   in this protocol beforehand, but the operational setup of the Hovorka simulation
   (Tier 2) is fixed later, with the DPP result already known.
-
-## Simulator-to-real transfer
- 
-The training data, the test data and the
-ground truth all come from the same simulator (UVA/Padova S2008). A
-structured EDMD with a dictionary in (g, IOB, COB) can therefore recover part
-of the simulator's own structure (an "inverse crime"): randomizing meals and
-sensor noise randomizes the inputs, not the equations that generate the data.
-All predictors see identical data, so the contrast between them stays valid,
-but the result is conditional on the simulator and does not guarantee that
-the same ordering holds on real data. An exploratory check on real data is
-described in the README ("Related exploratory work"); it is not part of the
-pre-registered analysis.
+- **Simulator-to-real transfer.** The training data, the test data and the ground
+  truth all come from the same simulator (UVA/Padova S2008). A structured EDMD with
+  a dictionary in (g, IOB, COB) can therefore recover part of the simulator's own
+  structure (an "inverse crime"): randomizing meals and sensor noise randomizes the
+  inputs, not the equations that generate the data. All predictors see identical
+  data, so the contrast between them stays valid, but the result is conditional on
+  the simulator and does not guarantee that the same ordering holds on real data.
+  An exploratory check on real data is described in the README ("Related
+  exploratory work"); it is not part of the pre-registered analysis.
+- **Time constants from the simulator.** The IOB/COB time constants are matched to
+  states of the simulator (insulin action, rate of appearance) that no real device
+  measures. They are the same for every predictor, so the comparison stays fair,
+  but on real data they would come from published values instead.
 
 ## Numerical conventions
 
@@ -935,3 +974,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-08 | Hypoglycemia treatment added to level 0 (15-15 rule on CGM, rescue carbohydrates never bolused, recorded apart from meals, visible to predictors at level 0) and real-life hypoglycemia treatment to level 1, because without it plasma glucose reaches 0 mg/dL in S2008 under `BBController`. Decided on simulated glucose traces of the development replicate only; no predictor existed. Changes the definition of level 0 (Tier 1), so Tier 1 is re-frozen by `tier1-freeze-v2`. Also: bolus delay corrected to 1–5 minutes; sensor parameters hashed (Stage 1); simulator limitations added; audit with figures in `docs/simglucose_audit.md`. |
 | 2026-12-19 | DPP deadline set to 2026-12-31 (was 2027-01-13); [list of Stage 7 analyses deferred or kept, see below]. "Simulator-to-real transfer" added to Limitations. Related exploratory work on real data (GlucoWatch/MetaboNet) is described in `README.md` only: it is exploratory and post hoc, not part of the pre-registered analysis, and influences no frozen decision. Tier 1 unchanged (no new freeze tag). |
 | 2026-12-19 | Validation origins fixed (Stage 3, Prediction origins): every origin of the validation day whose 60-minute target is still in the day (276 origins); the tuning model is trained on the first d − 1 days of the window, with all targets before the validation day. Operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
+| 2026-12-19 | IOB/COB defined (insulin above basal and announced carbohydrates, filtered from 0, unit DC gain); rule for their time constants fixed before any of them was computed (Stage 3, Derived inputs). Lockbox implemented as a split of each file right after the simulation (Stage 3, Lockbox and development data); no training code existed. Official replicates 1–5 were simulated (Stage 2c) before `protocol-freeze`: the simulation depends on no Tier 2 parameter, and no model, tuning or comparison has used them; the freeze sentence of Stage 5 now says so. "Simulator-to-real transfer" moved into Limitations. All operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
