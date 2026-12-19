@@ -17,8 +17,9 @@ The full study design (pre-registered decisions, statistics, phases) is in
 | Stage | Contents | Status |
 |-------|----------|--------|
 | 1 | The 30 virtual patients, source hashes, steady-state check | done |
-| 2 | Simulation and scenarios | next |
-| 3–7 | Data splits, predictors, tuning, evaluation, statistics | planned |
+| 2 | Simulation of the primary grid: 180 files (30 patients x 6 replicates), job runner; results in [`docs/primary_simulation.md`](docs/primary_simulation.md) | done |
+| 3 | Data splits (timeline of training, validation, embargo and lockbox days) done; IOB/COB filters and the train/lockbox split of the files in progress | in progress |
+| 4–7 | Predictors, tuning, evaluation, statistics | planned |
 | 8 | Graphical interface | planned |
 
 The first phase (DPP, 31 December 2026) covers the primary analysis on UVA/Padova;
@@ -54,10 +55,20 @@ expected.
 ```
 glukoop/
   patients.py          Stage 1: load the 30 patients, source hashes, steady state
+  meals.py             Stage 2: meal and noise inputs of a job
+  simulate.py          Stage 2: our simulation loop (15-15 rescue rule, CGM sensor)
+  runner.py            Stage 2: one job per simulation, parallel and resumable
+  splits.py            Stage 3: timeline of training, validation, embargo and test days
 tests/
-  test_patients.py     Stage 1 tests
+  test_patients.py, test_simulate.py, test_runner.py, test_splits.py
+scripts/
+  check_runs.py        checks the 180 simulation files of the primary grid
+  make_audit_figures.py  figures of the simulator audit
 docs/
   simglucose_parameters.md   meaning, unit and role of every patient parameter
+  simglucose_audit.md        audit of the simulator, with figures
+  primary_simulation.md      what the primary simulation produced, and what may affect training
+data/                  simulation output (not tracked by git)
 check_drift.py         Stage 1 check: 24-hour steady-state drift of all patients
 PROTOCOL.md            study protocol (pre-registration)
 requirements.txt       pinned environment
@@ -146,7 +157,17 @@ known is reported as secondary.
 From the project root, with the environment activated:
 
 ```bash
-pytest                  # all tests (about 1.5 minutes)
+pytest                  # all tests (a few minutes: the runner tests simulate)
 python check_drift.py   # source hashes and steady-state drift of the 30 patients
 ruff check .            # lint
+```
+
+The primary simulation (180 files in `data/primary/`, about one hour on 5 workers)
+is resumable: if it is interrupted with Ctrl+C, run it again and it continues.
+Do not run `pytest` while it is running.
+
+```bash
+python -m glukoop.runner                      # default: all cores but one
+python -m glukoop.runner --workers 5
+PYTHONPATH=. python scripts/check_runs.py     # verify the 180 files
 ```
