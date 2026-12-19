@@ -879,6 +879,19 @@ Known in advance, and reported with the results:
   in this protocol beforehand, but the operational setup of the Hovorka simulation
   (Tier 2) is fixed later, with the DPP result already known.
 
+## Simulator-to-real transfer
+ 
+The training data, the test data and the
+ground truth all come from the same simulator (UVA/Padova S2008). A
+structured EDMD with a dictionary in (g, IOB, COB) can therefore recover part
+of the simulator's own structure (an "inverse crime"): randomizing meals and
+sensor noise randomizes the inputs, not the equations that generate the data.
+All predictors see identical data, so the contrast between them stays valid,
+but the result is conditional on the simulator and does not guarantee that
+the same ordering holds on real data. An exploratory check on real data is
+described in the README ("Related exploratory work"); it is not part of the
+pre-registered analysis.
+
 ## Numerical conventions
 
 These rules apply to all the code; they are also the checklist for code review.
