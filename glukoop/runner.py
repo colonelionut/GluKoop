@@ -105,8 +105,8 @@ def metadata(job):
 def run_job(job, root):
     """Simulate one job into its file under root; skip it if done.
 
-    The file is written to a temporary name in the same directory, then
-    renamed, so a file at job.path(root) is always complete.
+    The write is atomic (write_npz), so a file at job.path(root) is always
+    complete.
     """
     path = job.path(root)
     if path.exists():
@@ -119,20 +119,29 @@ def run_job(job, root):
         job.seed, job.patient_index, job.replicate, job.days
     )
     out = simulate(patient, carbs, noise, job.noise_scale)
-    meta = np.array(json.dumps(metadata(job)))  # unicode, no pickle
+    write_npz(path, out, metadata(job))
+    return path
 
+
+def write_npz(path, signals, meta):
+    """Write signals and meta (a JSON-able dict) to path, atomically.
+
+    The file is written to a temporary name in the same directory, then
+    renamed, so a file at path is always complete.
+    """
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
         with open(tmp, "wb") as f:  # a handle: savez adds no .npz
-            np.savez(f, meta=meta, **out)
+            meta = np.array(json.dumps(meta))  # unicode, no pickle
+            np.savez(f, meta=meta, **signals)
             f.flush()
             os.fsync(f.fileno())  # on disk before the rename makes it final
         os.replace(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    return path
 
 
 def jobs(replicates=range(6), patient_indices=range(30), days=29):
@@ -224,7 +233,7 @@ def run_all(grid, root, workers):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Run the primary grid.")
-    parser.add_argument("--root", type=Path, default=Path("data/primary"))
+    parser.add_argument("--root", type=Path, default=Path("data/raw/primary"))
     # One core left free for other work while the grid runs.
     workers = max(1, (os.cpu_count() or 1) - 1)
     parser.add_argument("--workers", type=int, default=workers)

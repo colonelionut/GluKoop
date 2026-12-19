@@ -41,7 +41,7 @@ def check(job, root):
 
 
 def main(argv):
-    root = Path(argv[1]) if len(argv) > 1 else Path("data/primary")
+    root = Path(argv[1]) if len(argv) > 1 else Path("data/raw/primary")
     grid = list(jobs())
     commits, bad = set(), 0
     for job in grid:
