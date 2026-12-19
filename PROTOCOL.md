@@ -49,7 +49,7 @@ analysis is run and when its test data are opened.
 
 | Phase | Deadline | Contents |
 |-------|----------|----------|
-| DPP | 2027-01-13 | Stages 1–7 on UVA/Padova S2008 (`simglucose`), level 0, noise ×1: the **primary analysis** (Stage 5), all five predictors, all four training lengths, the secondary metrics against CGM and G_sc, the error decomposition, the descriptive analyses and the physiological consistency check (Stage 7). A first version of the graphical interface (Stage 8). |
+| DPP | 2026-12-31 | Stages 1–7 on UVA/Padova S2008 (`simglucose`), level 0, noise ×1: the **primary analysis** (Stage 5), all five predictors, all four training lengths, the secondary metrics against CGM and G_sc, the error decomposition, the descriptive analyses and the physiological consistency check (Stage 7). A first version of the graphical interface (Stage 8). |
 | SCSS | to be confirmed | Level 1 (real-life variability); noise ×0 and ×2; replication on the Hovorka model; the event error rate; the IOB/COB sensitivity analysis; the pre-registered secondary analyses of Stage 7 (conformal prediction intervals, oracle predictor). |
 | Later | follow-up research | A revised simulation setup (realistic eating patterns, unannounced carbohydrates, food-dependent absorption); Stage 1b (extended population); replication on the Identifiable Virtual Patient and Sorensen models; the neural Koopman model; Koopman-based MPC. |
 
