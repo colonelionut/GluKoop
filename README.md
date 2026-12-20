@@ -18,8 +18,9 @@ The full study design (pre-registered decisions, statistics, phases) is in
 |-------|----------|--------|
 | 1 | The 30 virtual patients, source hashes, steady-state check | done |
 | 2 | Simulation of the primary grid: 180 files (30 patients x 6 replicates), job runner; results in [`docs/primary_simulation.md`](docs/primary_simulation.md) | done |
-| 3 | Data splits (timeline of training, validation, embargo and lockbox days) done; IOB/COB filters and the train/lockbox split of the files in progress | done |
-| 4–7 | Predictors, tuning, evaluation, statistics | planned |
+| 3 | Timeline of training, validation, embargo and lockbox days; causal IOB/COB filters; train/lockbox split of the simulation files, with the hashes of the lockbox; IOB/COB time constants (IOB: two stages of τ = 65.1 min each, COB: τ = 110.2 min; [`docs/time_constants.md`](docs/time_constants.md)) | done |
+| 4 | Inputs and predictors: input series and state builder (`glukoop/predictor_inputs.py`) done; persistence, ARX, ARX + IOB/COB, structured EDMD and DMDc in progress | in progress |
+| 5–7 | Tuning, final evaluation, statistics | planned |
 | 8 | Graphical interface | planned |
 
 The first phase (DPP, 31 December 2026) covers the primary analysis on UVA/Padova;
@@ -59,21 +60,48 @@ glukoop/
   simulate.py          Stage 2: our simulation loop (15-15 rescue rule, CGM sensor)
   runner.py            Stage 2: one job per simulation, parallel and resumable
   splits.py            Stage 3: timeline of training, validation, embargo and test days
+  filters.py           Stage 3: causal IOB/COB filters, mean residence time of a response
+  data.py              Stage 3: train/lockbox split of the files, loading, lockbox opening
+  predictor_inputs.py  Stage 4: input series of the predictors, state x_k and target
 tests/
-  test_patients.py, test_simulate.py, test_runner.py, test_splits.py
+  test_patients.py, test_simulate.py, test_runner.py, test_splits.py,
+  test_filters.py, test_data.py, test_time_constants.py, test_predictor_inputs.py
 scripts/
   check_runs.py        checks the 180 simulation files of the primary grid
   make_audit_figures.py  figures of the simulator audit
+  split_lockbox.py     Stage 3: splits every file into training and lockbox parts
+  time_constants.py    Stage 3: computes the IOB/COB time constants (Tier 2)
 docs/
   simglucose_parameters.md   meaning, unit and role of every patient parameter
   simglucose_audit.md        audit of the simulator, with figures
   primary_simulation.md      what the primary simulation produced, and what may affect training
-data/                  simulation output (not tracked by git)
+  time_constants.md          the IOB/COB time constants, with the table of the 30 patients
+  lockbox.sha256             SHA-256 hash of every lockbox file
+data/                  simulation output (not tracked by git), see "Data"
 check_drift.py         Stage 1 check: 24-hour steady-state drift of all patients
 PROTOCOL.md            study protocol (pre-registration)
 requirements.txt       pinned environment
 pyproject.toml         pytest and ruff settings
 ```
+
+## Data
+
+The simulation files are not tracked by git. Their layout:
+
+```
+data/raw/primary/<name>.npz     the 29-day originals, read by split_lockbox.py only
+data/primary/train/<name>.npz   days 1-22: training days and embargo
+data/primary/lockbox/<name>.npz days 23-29: the test days
+```
+
+There are 180 files, one per patient and replicate (replicate 0 is the
+development replicate; 1-5 are the official ones). Training and tuning code read
+the training part (`glukoop.data.load_train`); the development replicate is read
+whole by `load_development`, which refuses any other replicate. The lockbox is
+opened once, by the final evaluation script, only after `protocol-freeze`;
+`docs/lockbox.sha256` records the hash of every lockbox file, and the opening is
+logged in `docs/lockbox_access.log` (see "Lockbox and development data" in the
+protocol).
 
 ## Related exploratory work
 
@@ -162,12 +190,22 @@ python check_drift.py   # source hashes and steady-state drift of the 30 patient
 ruff check .            # lint
 ```
 
-The primary simulation (180 files in `data/primary/`, about one hour on 5 workers)
-is resumable: if it is interrupted with Ctrl+C, run it again and it continues.
-Do not run `pytest` while it is running.
+The primary simulation (180 files in `data/raw/primary/`, about one hour on 5
+workers) is resumable: if it is interrupted with Ctrl+C, run it again and it
+continues. Do not run `pytest` while it is running.
 
 ```bash
 python -m glukoop.runner                      # default: all cores but one
 python -m glukoop.runner --workers 5
 PYTHONPATH=. python scripts/check_runs.py     # verify the 180 files
 ```
+
+The scripts import the package, so they are run from the project root with
+`PYTHONPATH=.`. Both steps below were run once and need not be repeated:
+
+```bash
+PYTHONPATH=. python scripts/split_lockbox.py     # training / lockbox split, hashes
+PYTHONPATH=. python scripts/time_constants.py    # writes docs/time_constants.md
+```
+
+`pytest` also needs the project root as the working directory.

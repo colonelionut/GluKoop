@@ -373,13 +373,24 @@ same rule.
   the training window, through the embargo, into the test days, as on a real device.
 - **Definitions.** IOB is the filtered insulin above the patient's basal rate,
   starting at 0; COB is the filtered announced carbohydrates (meals and rescue at
-  level 0), starting at 0. Both are first-order filters with unit DC gain,
-  x_k = α x_{k−1} + (1 − α) u_{k−1}, α = exp(−Δt / τ), Δt = 5 min. Working on the
+  level 0), starting at 0. Both are built from the first-order filter with unit
+  DC gain, x_k = α x_{k−1} + (1 − α) u_{k−1}, Δt = 5 min. COB is one such filter.
+  IOB is two identical filters in cascade: the first stage IOB¹ filters the
+  insulin, and IOB filters IOB¹. In S2008, the insulin action X follows a bolus
+  through four linear compartments and peaks 55–120 min after it, whereas a single
+  first-order filter peaks at once; the cascade has the same mean delay and a
+  delayed peak, which matters for the quadratic observable g · IOB of EDMD
+  (Stage 4). Both stages start at 0. Working on the
   excess over basal leaves the linear models unchanged (the unpenalized intercept
   absorbs the constant) and keeps the quadratic observables of EDMD better
   conditioned; it matches the minimal model, where insulin action is defined
   relative to basal. On real data, the basal rate follows an hourly program, and
   the excess is taken against that program.
+- **One series per training length.** Since the filters start at the beginning of
+  the d-day window, IOB and COB are different series for different d, and so are
+  the scalers: both are computed separately for each d. Starting the filters
+  before the window would give a predictor records that a device with only d days
+  of data does not have.
 - **Rule for the time constants (Tier 2).** Each time constant is matched to the
   simulator's own pathway from input to effect, by impulse experiments on the 30
   patients, without any predictor and without any simulated replicate. For
@@ -390,21 +401,29 @@ same rule.
   difference from a basal-only control run of the same patient, over a duration
   doubled until its mean residence time T = Σ t r(t) / Σ r(t), measured from the
   start of the input step, changes by less than 0.1%. Since insulin kinetics are
-  linear, boluses of 1 U and 5 U must give the same T; this is checked. The
-  discrete filter has mean delay Δt / (1 − α), so α = 1 − Δt / T and
-  τ = −Δt / ln(1 − Δt / T). The median of T over the 30 patients gives one τ for
-  all patients and predictors. The spread across patients, and T for the smallest
+  linear, boluses of 1 U and 5 U must give the same T; this is checked. A
+  first-order stage has mean delay Δt / (1 − α), so for COB α = 1 − Δt / T and
+  τ = −Δt / ln(1 − Δt / T). The two stages of IOB together have mean delay
+  2Δt / (1 − α), so each stage has α = 1 − 2Δt / T. The median of T over the 30
+  patients gives one constant per filter for all patients and predictors. The spread across patients, and T for the smallest
   and largest meals of the generator (Ra is nonlinear in the meal size), are
   reported but choose nothing. These values use simulator states that no real
   device has; on real data, published values for insulin action and carbohydrate
   absorption would take their place (see Limitations).
 
-Result (2026-12-19, docs/time_constants.md): the medians over the 30 patients are
- T_insulin = 135.3 min and T_meal = 112.7 min (58 g), so τ_IOB = 132.8 min and 
- τ_COB = 110.2 min. Across patients T_insulin ranges from 90.2 to 216.4 min and 
- T_meal from 76.4 to 183.5 min; for the smallest and largest meal T_meal shifts 
- by about −5 and +6 min. Both τ are Tier 2 constants and are frozen with protocol-freeze
-
+**Result (2026-12-19, `docs/time_constants.md`).** The medians over the 30
+patients are T_insulin = 135.3 min and T_meal = 112.7 min (the median meal, 58 g),
+so τ_COB = 110.2 min (α_C = 0.9556) and, for each of the two IOB stages,
+α_I = 1 − 2Δt / T_insulin = 0.92609, i.e. τ_I = 65.1 min. (A single first-order
+IOB would have had τ = 132.8 min, the value first written on 2026-12-19; T
+itself is unchanged.) Across
+patients, T_insulin ranges from 90.2 min (child#003) to 216.4 min (adult#001) and
+T_meal from 76.4 min (child#009) to 183.5 min (adult#008), a factor of about 2.4
+for both. The meal size matters little: for the smallest (1 g) and the largest
+(117 g) meal of the generator, T_meal shifts by −5.3 to −6.0 min and by +5.9 to
++7.6 min respectively, depending on the patient. Boluses of 1 U and 5 U gave
+the same T (relative tolerance 10⁻⁶). Both τ are Tier 2 constants, common to all
+patients and predictors, and are frozen with `protocol-freeze`.
 
 ### Prediction origins
 
@@ -469,7 +488,7 @@ k (Stage 3):
 - glucose lags: g_k, g_{k−1}, …, g_{k−p+1};
 - strictly past inputs: insulin and carbohydrates u_{k−1}, …, u_{k−q+1};
 - insulin on board (IOB_k) and carbohydrates on board (COB_k), computed from inputs
-  up to k − 1 with fixed first-order filters whose time constants are set before
+  up to k − 1 with fixed filters (Stage 3) whose time constants are set before
   any model is fitted.
 
 The current input u_k = (i_k, c_k) is not part of x_k: it enters exactly once,
@@ -477,6 +496,21 @@ through the input term of each model. Putting u_k both in x_k and in the input t
 would duplicate the same column in the regression (exact collinearity). This
 convention matches the `simglucose` loop: at step k the device observes g_k, the
 input u_k is applied, and the patient moves to g_{k+1}.
+
+In the code (`glukoop/predictor_inputs.py`), the state and the input are the vectors
+
+    x_k = [1, g_{k−p+1}, …, g_k, i_{k−q+1}, …, i_{k−1}, c_{k−q+1}, …, c_{k−1}, IOB_k, COB_k]
+    u_k = [i_k, c_k]
+
+of dimension 1 + p + 2(q − 1) + 2, each block running from the oldest sample to the
+newest; the shift rows of Stage 4 are written for this order. Here g is the CGM
+signal, i the insulin above basal and c the announced carbohydrates of the
+information level (Stage 3). The first usable origin of a window is max(p, q) − 1
+steps after its start, so that no lag reaches before the window, and the target of
+origin k is g_{k+1}. The first IOB stage, IOB¹_k, is not a regressor: it is part
+of the propagated state only, so that IOB can be propagated exactly over the
+horizon (Structure of the lifted model). The builder only indexes the series: the caller standardizes
+them first, with the scalers of the fit (Stage 3, Preprocessing).
 
 ### Predictors
 
@@ -505,17 +539,21 @@ Most rows of A and B are known exactly and are never estimated:
 
 - **Shift rows.** Each lag moves one step back (g_{k−1} ← g_k, u_{k−1} ← u_k, …):
   a 1 in the corresponding position, 0 elsewhere.
-- **Filter rows.** IOB_{k+1} = α_I IOB_k + β_I i_k and
-  COB_{k+1} = α_C COB_k + β_C c_k, with the frozen time constants. Since the
-  models work on normalized signals (ṽ = (v − μ_v) / σ_v), these rows are written
-  in normalized coordinates:
+- **Filter rows.** IOB¹_{k+1} = α_I IOB¹_k + β_I i_k, IOB_{k+1} = α_I IOB_k +
+  β_I IOB¹_k and COB_{k+1} = α_C COB_k + β_C c_k, with β = 1 − α and the frozen
+  constants. The propagated state of every model that uses IOB therefore carries
+  IOB¹_k as one extra coordinate, with a coefficient of exactly 0 in every learned
+  row; it is never a regressor. Since the models work on normalized signals
+  (ṽ = (v − μ_v) / σ_v, with one scaler per series, IOB¹ included), these rows are
+  written in normalized coordinates, e.g.
 
-      IÕB_{k+1} = α_I IÕB_k + (β_I σ_i / σ_IOB) ĩ_k + ((α_I − 1) μ_IOB + β_I μ_i) / σ_IOB · 1
+      IÕB_{k+1} = α_I IÕB_k + (β_I σ_IOB¹ / σ_IOB) IÕB¹_k + ((α_I − 1) μ_IOB + β_I μ_IOB¹) / σ_IOB · 1
 
-  The pole α_I is unchanged, the input coefficient is rescaled, and the offset
-  falls on the column of the constant 1. The same holds for COB. A unit test checks
-  that propagating in normalized coordinates and denormalizing reproduces the
-  physical filter to machine precision.
+  The pole is unchanged, the input coefficient is rescaled, and the offset falls
+  on the column of the constant 1. The rows of IOB¹ (input ĩ_k) and COB (input c̃_k)
+  have the same form. A unit test checks that propagating in normalized
+  coordinates and denormalizing reproduces the physical filters to machine
+  precision.
 - **Constant row.** 1 ← 1.
 
 Only two groups of rows are learned from data, by ridge regression with the same
@@ -540,10 +578,15 @@ steps. The structured fit avoids this and has three consequences:
 
 1. Propagation stays purely linear, z_{k+1} = A z_k + B u_k, with no re-lifting,
    as required by the follow-up MPC (Korda and Mezić).
-2. The spectrum of A is interpretable: the filter poles α_I and α_C, the poles at
+2. The spectrum of A is interpretable: the filter poles α_I (twice) and α_C, the poles at
    the origin of the input delay registers, the eigenvalue 1 of the constant, and
    the poles learned from the patient's data.
 3. The nesting below holds exactly, over the whole 24-step trajectory.
+
+The double pole α_I of the IOB cascade is defective (a Jordan block of size 2), so
+its two computed eigenvalues split by about the square root of the rounding error,
+around 10⁻⁸. The spectrum test compares them with α_I at a tolerance of 10⁻⁶,
+not at machine precision.
 
 ### Why the comparison is fair
 
@@ -586,8 +629,9 @@ the ladder, as a published baseline.
   or the dictionary had failed. Following the guiding principle, we keep the
   dictionary whose results have a single interpretation.
 - **IOB/COB time constants.** They are fixed before the test data are opened and
-  are the same for every predictor. A sensitivity analysis (time constants varied
-  by ±50%) checks whether the conclusions depend on their exact values.
+  are the same for every predictor. In SCSS, a sensitivity analysis (time
+  constants varied by ±50%) checks whether the conclusions depend on their exact
+  values.
 
 ## Stage 5: Hyperparameter tuning
 
@@ -811,7 +855,7 @@ the truth reveals differences that scoring against CGM hides.
   harder for every predictor alike, so the comparison stays fair, and it is what a
   real device faces. Part of every model's error comes from the sensor, not from
   the model; the error decomposition above measures that part.
-- **Event error rate:** an event-level metric modeled on the word error rate used
+- **Event error rate (SCSS):** an event-level metric modeled on the word error rate used
   in speech recognition, (S + D + I) / N, computed on G_p. A deletion is a real
   hypoglycemia the predictor missed, an insertion is a false alarm, a substitution
   is an event of the wrong type or predicted too late, and N is the number of real
@@ -830,6 +874,16 @@ A fit on test data may describe the errors; it may never correct the predictions
   range.
 - **Time lag:** the lag that maximizes the cross-correlation between prediction and
   truth, i.e. how many minutes a predictor effectively runs behind.
+- **Where EDMD gains or loses.** For each patient, the test origins are grouped by
+  the CGM value at the origin (below 70, 70–180, 180–250, above 250 mg/dL) and by
+  the tertile of IOB_k among that patient's test origins. In each cell we report
+  the median over patients of the difference RMSE_EDMD − RMSE_ARX+IOB/COB at
+  60 minutes against G_p, with the number of origins behind it. Cells with fewer
+  than 50 origins for a patient are left out for that patient. No test is run on
+  this map; it describes where in the state space the primary result comes from.
+  The structure of S2008 predicts any gain in the cells of high glucose and high
+  IOB, where insulin action scales with glucose; this prediction is written here
+  before any EDMD has been run.
 
 ### Physiological consistency
 
@@ -943,6 +997,17 @@ Known in advance, and reported with the results:
   states of the simulator (insulin action, rate of appearance) that no real device
   measures. They are the same for every predictor, so the comparison stays fair,
   but on real data they would come from published values instead.
+- **Filters start at the window.** With d days of data, the filters of IOB and COB
+  start from zero at the first day of the window (Stage 3), so in its first hours
+  they underestimate the reserve that was in fact active: after n steps the
+  missing part falls below 5% after 5.25 h for IOB (two stages, α_I = 0.92609; the
+  part left after n steps is α_I^(n−1) (α_I + n (1 − α_I))) and after 5.5 h for
+  COB (α_C^n, τ = 110.2 min). That is about 7% and 8% of the window at d = 3, and
+  about 1% at d = 21. This is what a device with only
+  d days of records would compute, and it is identical for every predictor that
+  uses IOB and COB, including both models of the primary endpoint; it does
+  handicap ARX + IOB/COB and EDMD slightly against raw ARX at small d, since only
+  the rows whose lags reach before the window are dropped.
 
 ## Numerical conventions
 
@@ -952,9 +1017,14 @@ These rules apply to all the code; they are also the checklist for code review.
    (XᵀX)⁻¹Xᵀy, which squares the condition number: κ(XᵀX) = κ(X)². Glucose lags
    are almost collinear, so κ(X) is large, and squaring it would destroy most of
    the 16 significant digits of a float64. Least squares go through
-   `np.linalg.lstsq` (SVD on X itself), and ridge regression is solved as the
+   `np.linalg.lstsq` (SVD on X itself). Ridge regression is solved as the
    augmented least-squares problem [X ; √(λn) · D] θ ≈ [y ; 0], where D is the
-   identity with a zero for the unpenalized intercept.
+   identity with a zero for the unpenalized intercept, or, equivalently, through
+   the SVD of the centered data: with X_c = U diag(s) Vᵀ and y_c the columns and
+   the target minus their means over the fit rows, β = V diag(s / (s² + λn)) Uᵀ y_c
+   and the intercept is ȳ − x̄ᵀβ. The second form is the one used in the code,
+   because a single SVD then serves the whole grid of λ; a unit test checks that
+   it gives the same coefficients as the augmented problem.
 2. **Integer time.** Time is always an integer step index k. Minutes and days are
    computed from it, never the other way round, so no data are ever indexed by a
    floating-point time.
@@ -979,7 +1049,9 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-05 | Confidence interval changed from a bootstrap interval for the median to the Hodges–Lehmann interval (inversion of the Wilcoxon test), consistent with the test and estimator (Stage 5). Oracle starts from a full copy of the `T1DPatient` object, including the meal in progress (Stage 7). |
 | 2026-12-07 | Stage 2 corrected to what `simglucose` actually does (bolus timing, eating at 5 g/min); our own simulation loop and its departures from `simglucose` listed; recorded signals defined as instantaneous values from our loop; information horizon added to the ground truth (Stage 7); simulated eating added to the limitations; revised simulation setup added to later work. No change to the primary analysis. |
 | 2026-12-08 | Hypoglycemia treatment added to level 0 (15-15 rule on CGM, rescue carbohydrates never bolused, recorded apart from meals, visible to predictors at level 0) and real-life hypoglycemia treatment to level 1, because without it plasma glucose reaches 0 mg/dL in S2008 under `BBController`. Decided on simulated glucose traces of the development replicate only; no predictor existed. Changes the definition of level 0 (Tier 1), so Tier 1 is re-frozen by `tier1-freeze-v2`. Also: bolus delay corrected to 1–5 minutes; sensor parameters hashed (Stage 1); simulator limitations added; audit with figures in `docs/simglucose_audit.md`. |
-| 2026-12-19 | DPP deadline set to 2026-12-31 (was 2027-01-13); [list of Stage 7 analyses deferred or kept, see below]. "Simulator-to-real transfer" added to Limitations. Related exploratory work on real data (GlucoWatch/MetaboNet) is described in `README.md` only: it is exploratory and post hoc, not part of the pre-registered analysis, and influences no frozen decision. Tier 1 unchanged (no new freeze tag). |
+| 2026-12-19 | DPP deadline set to 2026-12-31 (was 2027-01-13); the event error rate, the IOB/COB sensitivity analysis, the conformal prediction intervals and the oracle predictor moved from the DPP to SCSS, while the secondary metrics against CGM and G_sc, the error decomposition, the descriptive analyses and the physiological consistency check of Stage 7 stay in the DPP. "Simulator-to-real transfer" added to Limitations. Related exploratory work on real data (GlucoWatch/MetaboNet) is described in `README.md` only: it is exploratory and post hoc, not part of the pre-registered analysis, and influences no frozen decision. Tier 1 unchanged (no new freeze tag). |
 | 2026-12-19 | Validation origins fixed (Stage 3, Prediction origins): every origin of the validation day whose 60-minute target is still in the day (276 origins); the tuning model is trained on the first d − 1 days of the window, with all targets before the validation day. Operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
 | 2026-12-19 | IOB/COB defined (insulin above basal and announced carbohydrates, filtered from 0, unit DC gain); rule for their time constants fixed before any of them was computed (Stage 3, Derived inputs). Lockbox implemented as a split of each file right after the simulation (Stage 3, Lockbox and development data); no training code existed. Official replicates 1–5 were simulated (Stage 2c) before `protocol-freeze`: the simulation depends on no Tier 2 parameter, and no model, tuning or comparison has used them; the freeze sentence of Stage 5 now says so. "Simulator-to-real transfer" moved into Limitations. All operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
-| 2026-12-19 | Time constants computed by the Stage 3 rule: τ_IOB 132.8 min, τ_COB 110.2 min. No predictor was run. Tier 1 unchanged |
+| 2026-12-19 | Time constants computed by the Stage 3 rule: τ_IOB = 132.8 min, τ_COB = 110.2 min (Tier 2); the result, with its spread across patients, is in Stage 3 and `docs/time_constants.md`. No predictor was run. Tier 1 unchanged. |
+| 2026-12-20 | Stage 4 inputs implemented in `glukoop/predictor_inputs.py`; the layout of the state vector is written in Stage 4 (Common inputs). Stage 3: IOB, COB and the scalers are computed separately for each d. Limitations: the filters start at the window. Numerical conventions: ridge may also be solved through the SVD of the centered data, equivalent to the augmented least-squares form. Stage 7: the event error rate and the IOB/COB sensitivity analysis marked SCSS, as in the scope table. All operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
+| 2026-12-20 | IOB redefined as two identical first-order filters in cascade, each with α_I = 1 − 2Δt / T_insulin (Stage 3); T_insulin and the rule for it are unchanged, COB is unchanged. Decided from the structure of S2008 alone: on the 30 patients' insulin subsystem, a single filter explained a mean 50% of the variance of the insulin action X over 20 days of boluses, the cascade 94%. No predictor and no simulated replicate was used. The first stage is a propagated state, not a regressor (Stage 4). Stage 7: map of where EDMD gains or loses, by CGM band and IOB tertile, descriptive, with its expected pattern written before any EDMD run. Operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
