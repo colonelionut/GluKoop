@@ -10,10 +10,15 @@ import numpy as np
 import pytest
 
 from glukoop.filters import (
+    T_INSULIN,
+    T_MEAL,
+    TAU_COB,
+    TAU_IOB,
     cob,
     decay,
     exponential_trace,
     iob,
+    iob_stages,
     mean_residence_time,
     tau_from_mrt,
 )
@@ -154,8 +159,81 @@ def test_bolus(tau):
     insulin[m] += b
     x = iob(insulin, BASAL, tau)
     j = np.arange(1, n - m)
-    assert np.all(x[: m + 1] == 0.0)
-    close(x[m + 1 :], b * (1 - a) * a ** (j - 1))
+    # Two stages: zero through m + 1, then b (j - 1) (1 - a)^2 a^(j - 2).
+    assert np.all(x[: m + 2] == 0.0)
+    close(x[m + 1 :], b * (j - 1) * (1 - a) ** 2 * a ** (j - 2.0))
+
+
+@pytest.mark.parametrize("tau", TAUS)
+def test_bolus_first_stage(tau):
+    a, b, m, n = decay(tau), 4.2, 30, 120
+    insulin = np.full(n, BASAL * SAMPLE_TIME)
+    insulin[m] += b
+    x1, x = iob_stages(insulin, BASAL, tau)
+    j = np.arange(1, n - m)
+    assert np.all(x1[: m + 1] == 0.0)
+    close(x1[m + 1 :], b * (1 - a) * a ** (j - 1))
+    np.testing.assert_array_equal(x, iob(insulin, BASAL, tau))
+
+
+@pytest.mark.parametrize("tau", (*TAUS, TAU_IOB))
+def test_iob_is_the_composition(tau):
+    rng = np.random.default_rng(5)
+    step = BASAL * SAMPLE_TIME
+    insulin = step + np.where(rng.random(300) < 0.05, rng.uniform(0, 2), 0)
+    excess = np.maximum(insulin - step, 0.0)
+    once = exponential_trace(excess, tau)
+    np.testing.assert_array_equal(
+        iob(insulin, BASAL, tau), exponential_trace(once, tau)
+    )
+    x1, x = iob_stages(insulin, BASAL, tau)
+    np.testing.assert_array_equal(x1, once)
+    np.testing.assert_array_equal(x, exponential_trace(once, tau))
+
+
+@pytest.mark.parametrize("tau", TAUS)
+def test_iob_causality(tau):
+    # iob_k depends on inputs up to k - 2, iob1_k on those up to k - 1.
+    m, step = 17, BASAL * SAMPLE_TIME
+    u = step + np.random.default_rng(6).uniform(0, 3, 40)
+    v = u.copy()
+    v[m] += 1.0
+    (x1, x), (y1, y) = iob_stages(u, BASAL, tau), iob_stages(v, BASAL, tau)
+    np.testing.assert_array_equal(x1[: m + 1], y1[: m + 1])
+    assert y1[m + 1] > x1[m + 1]
+    np.testing.assert_array_equal(x[: m + 2], y[: m + 2])
+    assert y[m + 2] > x[m + 2]
+
+
+def test_iob_dc_gain_and_mean_delay():
+    n, step = STEPS_PER_DAY * 10, BASAL * SAMPLE_TIME
+    insulin = np.full(n, step)
+    insulin[0] += 1.0
+    x1, x = iob_stages(insulin, BASAL, TAU_IOB)
+    # The convention of mean_residence_time, on one stage: from the start
+    # of the input step, a stage has mean delay T / 2.
+    close(x1.sum(), 1.0, rtol=1e-9)
+    close(mean_residence_time(x1, SAMPLE_TIME), T_INSULIN / 2, rtol=1e-6)
+    # Two stages: DC gain 1, mean delay 2 dt / (1 - alpha) = T.
+    assert x[0] == x[1] == 0.0
+    close(x.sum(), 1.0, rtol=1e-9)
+    close(mean_residence_time(x, SAMPLE_TIME), T_INSULIN, rtol=1e-6)
+    close(SAMPLE_TIME * 2 / (1 - decay(TAU_IOB)), T_INSULIN, rtol=1e-12)
+
+
+def test_cob_mean_delay():
+    x = cob(impulse(STEPS_PER_DAY * 10, 0), TAU_COB)
+    close(x.sum(), 1.0, rtol=1e-9)
+    close(mean_residence_time(x, SAMPLE_TIME), T_MEAL, rtol=1e-6)
+
+
+def test_time_constants():
+    # 65.12 catches T instead of T / 2 (that would be 132.8).
+    assert TAU_IOB == pytest.approx(65.118, abs=0.01)
+    assert TAU_COB == pytest.approx(110.181, abs=0.01)
+    assert TAU_IOB == tau_from_mrt(T_INSULIN / 2, SAMPLE_TIME)
+    assert TAU_COB == tau_from_mrt(T_MEAL, SAMPLE_TIME)
+    assert decay(TAU_IOB) == pytest.approx(1 - 2 * SAMPLE_TIME / T_INSULIN)
 
 
 def test_rounding_below_basal_passes():

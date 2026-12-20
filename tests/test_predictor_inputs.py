@@ -12,7 +12,7 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
 from glukoop import splits
-from glukoop.filters import cob, decay, iob
+from glukoop.filters import cob, decay, exponential_trace, iob, iob_stages
 from glukoop.predictor_inputs import (
     SERIES,
     announced,
@@ -32,7 +32,7 @@ STEP = BASAL * SAMPLE_TIME  # U per step at basal
 TAU_I = 133.0
 TAU_C = 110.0
 RTOL = 1e-12
-KEYS = {"g", "i", "c", "iob", "cob"}
+KEYS = {"g", "i", "c", "iob1", "iob", "cob"}
 DATA = Path(__file__).resolve().parent.parent / "data" / "primary"
 
 
@@ -166,6 +166,7 @@ def test_nan_before_finite_after(start):
 @pytest.mark.parametrize("start", [0, 1, 100, 599])
 def test_filters_are_zero_at_start(start):
     out = run(make(), start)
+    assert out["iob1"][start] == 0.0
     assert out["iob"][start] == 0.0
     assert out["cob"][start] == 0.0
 
@@ -190,6 +191,14 @@ def test_equivalent_to_filters(start):
         iob(s["insulin"][start:], BASAL, TAU_I),
         rtol=RTOL,
     )
+    assert_allclose(
+        out["iob1"][start:],
+        iob_stages(s["insulin"][start:], BASAL, TAU_I)[0],
+        rtol=RTOL,
+    )
+    assert_array_equal(
+        out["iob"][start:], exponential_trace(out["iob1"][start:], TAU_I)
+    )
     assert_allclose(out["cob"][start:], cob(c, TAU_C), rtol=RTOL)
 
 
@@ -200,23 +209,30 @@ def test_recurrence_by_hand():
     s["insulin"][t0] += B
     out = run(s)
     a = decay(TAU_I)
-    # Causal: the bolus delivered at t0 is not in IOB at t0.
-    assert_array_equal(out["iob"][: t0 + 1], np.zeros(t0 + 1))
-    assert_allclose(out["iob"][t0 + 1], (1 - a) * B, rtol=RTOL)
-    assert_allclose(out["iob"][t0 + 2], a * (1 - a) * B, rtol=RTOL)
+    # Causal: the bolus delivered at t0 is not in iob1 at t0 ...
+    assert_array_equal(out["iob1"][: t0 + 1], np.zeros(t0 + 1))
+    assert_allclose(out["iob1"][t0 + 1], (1 - a) * B, rtol=RTOL)
+    assert_allclose(out["iob1"][t0 + 2], a * (1 - a) * B, rtol=RTOL)
+    # ... and reaches iob one step later, through the second stage.
+    assert_array_equal(out["iob"][: t0 + 2], np.zeros(t0 + 2))
+    assert_allclose(out["iob"][t0 + 2], (1 - a) ** 2 * B, rtol=RTOL)
+    assert_allclose(out["iob"][t0 + 3], 2 * a * (1 - a) ** 2 * B, rtol=RTOL)
 
 
 def test_strictly_causal():
     s = make()
     base = run(s, 100)
-    for k in (100, 250, 598):
+    for k in (100, 250, 597):
         t = {key: v.copy() for key, v in s.items()}
         t["insulin"][k] += 1.0
         t["carbs"][k] += 30.0
         out = run(t, 100)
-        for f in ("iob", "cob"):
+        for f in ("iob1", "cob"):
             assert_array_equal(out[f][: k + 1], base[f][: k + 1])
             assert out[f][k + 1] > base[f][k + 1]
+        # two stages: one step more
+        assert_array_equal(out["iob"][: k + 2], base["iob"][: k + 2])
+        assert out["iob"][k + 2] > base["iob"][k + 2]
 
 
 @pytest.mark.parametrize("m", [101, 300, 599])
@@ -248,22 +264,33 @@ def test_levels():
 
 
 def test_start_dependence_is_exact():
+    # Two starts s1 < s2, m = k - s2, d = (series from s1) - (from s2):
+    #   d1_k = a^m d1_s2,   d_k = a^m d_s2 + m (1 - a) a^(m-1) d1_s2,
+    # with d1_s2 = iob1_s1[s2] and d_s2 = iob_s1[s2] (the s2 start is 0).
     n, s1, s2 = 1200, 100, 300
     s = make(n)
-    a = run(s, s1)["iob"]
-    b = run(s, s2)["iob"]
-    assert a[s2] > 0  # a bolus between s1 and s2 is still on board
-    k = np.arange(s2, n)
+    a_out, b_out = run(s, s1), run(s, s2)
+    a1, b1 = a_out["iob1"], b_out["iob1"]
+    a2, b2 = a_out["iob"], b_out["iob"]
+    assert a1[s2] > 0 and a2[s2] > 0  # a bolus before s2 is still on board
+    m = np.arange(n - s2)
     alpha = decay(TAU_I)
-    peak = np.nanmax(a)
+    peak = np.nanmax(a1)
     assert_allclose(
-        a[s2:] - b[s2:],
-        alpha ** (k - s2) * a[s2],
+        a1[s2:] - b1[s2:],
+        alpha**m * a1[s2],
+        rtol=RTOL,
+        atol=1e-12 * peak,
+    )
+    assert_allclose(
+        a2[s2:] - b2[s2:],
+        alpha**m * a2[s2] + m * (1 - alpha) * alpha ** (m - 1.0) * a1[s2],
         rtol=RTOL,
         atol=1e-12 * peak,
     )
     later = s2 + 2 * STEPS_PER_DAY
-    assert abs(a[later] - b[later]) < 1e-8 * peak
+    for x, y in ((a1, b1), (a2, b2)):
+        assert abs(x[later] - y[later]) < 1e-8 * peak
 
 
 # validation
@@ -594,19 +621,31 @@ def test_state_input_at_k_is_only_in_u(key, col):
     assert Ut[0, 1 - col] == U[0, 1 - col]
 
 
-def test_state_insulin_at_k_minus_1_moves_iob():
-    # Real IOB: the bolus at k - 1 is on board at k (strictly causal filter).
-    p, q, start, k = 3, 3, 100, 200
+def _bolus_changes(lag, p=3, q=3, start=100, k=200):
+    """The columns of x_k that a bolus at k - lag changes, and u_k moved?"""
     sig = make()
     X, U = state(run(sig, start), [k], p, q)
     sig2 = {key: v.copy() for key, v in sig.items()}
-    sig2["insulin"][k - 1] += 0.5
+    sig2["insulin"][k - lag] += 0.5
     X2, U2 = state(run(sig2, start), [k], p, q)
     names = state_names(p, q)
     changed = {names[j] for j in np.flatnonzero(X2[0] != X[0])}
-    assert changed == {"i[k-1]", "iob[k]"}
-    assert X2[0, names.index("iob[k]")] > X[0, names.index("iob[k]")]
-    assert_array_equal(U2, U)
+    return changed, X, X2, names, not np.array_equal(U2, U)
+
+
+def test_state_insulin_at_k_minus_1_is_only_a_lag():
+    # Two IOB stages: the bolus at k - 1 is in iob1_k, not yet in iob_k.
+    changed, *_, u_moved = _bolus_changes(1)
+    assert changed == {"i[k-1]"}
+    assert not u_moved
+
+
+def test_state_insulin_at_k_minus_2_moves_iob():
+    changed, X, X2, names, u_moved = _bolus_changes(2)
+    assert changed == {"i[k-2]", "iob[k]"}
+    col = names.index("iob[k]")
+    assert X2[0, col] > X[0, col]
+    assert not u_moved
 
 
 @pytest.mark.parametrize("m", [20, 41, 59])

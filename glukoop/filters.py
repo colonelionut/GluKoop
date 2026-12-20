@@ -1,7 +1,8 @@
 r"""Stage 3: the causal IOB/COB filters.
 
-Insulin on board (IOB) and carbohydrates on board (COB) are first-order
-exponential traces of the inputs. They are regressors of ARX + IOB/COB and
+Insulin on board (IOB) and carbohydrates on board (COB) are causal
+exponential traces of the inputs: COB is one first-order stage, IOB two
+identical stages in cascade. They are regressors of ARX + IOB/COB and
 variables of the EDMD dictionary. The functions are pure: arrays in, arrays
 out. They read no files, learn nothing from data, and know nothing about
 days, windows or the lockbox.
@@ -25,6 +26,22 @@ The input of step k enters the models separately, as lag 0. Alignment, as in
 simulate.simulate: cgm[k] is measured before the inputs of step k, and
 insulin[k], carbs[k] are delivered over [5k, 5k + 5).
 
+IOB: two stages
+---------------
+IOB is the filter applied twice, with the same tau on each stage::
+
+    iob1_k = alpha * iob1_{k-1} + (1 - alpha) * u_{k-1},
+    iob_k  = alpha * iob_{k-1}  + (1 - alpha) * iob1_{k-1}.
+
+The response to an impulse B at step m is, for j >= 1,
+iob1_{m+j} = B (1 - alpha) alpha^(j-1) and
+iob_{m+j} = B (j - 1) (1 - alpha)^2 alpha^(j-2). Why two stages: the
+insulin action of the simulator (the remote insulin X) peaks 55-120 min
+after a bolus, and a single stage peaks one step after it. The DC gain is
+still 1 and the mean delay is twice that of one stage, 2 dt / (1 - alpha);
+iob_k depends only on u_0 ... u_{k-2}. The first stage, iob1, is not a
+regressor, but propagating IOB exactly over the horizon needs it.
+
 How it is applied (PROTOCOL.md, Stage 3): a device has recorded only the d
 training days, so for training the filter starts from x0 = 0 at the start of
 the d-day window; for the test it runs continuously from there, through the
@@ -36,7 +53,8 @@ would forget earlier boluses and meals.
 
 Definitions
 -----------
-- IOB: insulin above the patient's basal rate, filtered, starting from 0.
+- IOB: insulin above the patient's basal rate, filtered through the two
+  stages, both starting from 0.
 - COB: the announced carbohydrates, filtered, starting from 0. Which
   carbohydrates are announced is the information rule of the level, decided
   by the caller; at level 0, for example::
@@ -47,7 +65,12 @@ Note for real data: the basal rate follows an hourly program, so the excess
 must be taken against that program, not against a constant.
 
 Time constants: tau_IOB and tau_COB are Tier 2 parameters, fixed on
-replicate 0 without a model (see PROTOCOL.md). They have no defaults here.
+replicate 0 without a model (see PROTOCOL.md and docs/time_constants.md).
+The rule matches mean delays: the filter's mean residence time equals the
+median T of the simulator's response (tau_from_mrt). For IOB that T is
+split over the two stages, so each has T_INSULIN / 2. The values are
+TAU_IOB and TAU_COB below; the functions take tau explicitly and have no
+defaults.
 """
 
 import numpy as np
@@ -95,10 +118,11 @@ def exponential_trace(u, tau, x0=0.0):
     return y
 
 
-def iob(insulin, basal, tau):
-    """Insulin above basal, filtered from 0.
+def iob_stages(insulin, basal, tau):
+    """(iob1, iob): insulin above basal through two stages, from 0.
 
     insulin is in U per step, basal in U/min (as Patient.basal gives it).
+    tau is the time constant of one stage, the same for both.
     """
     insulin = _as_signal(insulin, "insulin")
     basal = float(basal)
@@ -112,7 +136,17 @@ def iob(insulin, basal, tau):
         raise ValueError(
             "insulin below basal: is insulin in U per step and basal in U/min?"
         )
-    return exponential_trace(np.maximum(excess, 0.0), tau, x0=0.0)
+    iob1 = exponential_trace(np.maximum(excess, 0.0), tau, x0=0.0)
+    return iob1, exponential_trace(iob1, tau, x0=0.0)
+
+
+def iob(insulin, basal, tau):
+    """Insulin above basal, filtered through two stages from 0.
+
+    insulin is in U per step, basal in U/min (as Patient.basal gives it).
+    tau is the time constant of one stage (TAU_IOB), the same for both.
+    """
+    return iob_stages(insulin, basal, tau)[1]
 
 
 def cob(carbs, tau):
@@ -154,3 +188,12 @@ def tau_from_mrt(T, dt):
     if not np.isfinite(T) or T <= dt:
         raise ValueError(f"T must be finite and > dt = {dt}, not {T}")
     return float(-dt / np.log(1 - dt / T))
+
+
+# Tier 2 time constants (docs/time_constants.md): median mean delays of the
+# simulator's responses, in minutes, and the tau that match them. Computed,
+# not written as numbers, so that tau follows T.
+T_INSULIN = 135.3
+T_MEAL = 112.7
+TAU_IOB = tau_from_mrt(T_INSULIN / 2, SAMPLE_TIME)  # one stage, ~65.12
+TAU_COB = tau_from_mrt(T_MEAL, SAMPLE_TIME)  # ~110.2

@@ -20,6 +20,10 @@ The builder only indexes: it scales nothing. The caller standardizes the
 five series first (per key, with the scaler of the fit), and the target
 g~_{k+1} = target(...) comes from the same scaled g, so that iterating
 the one-step model stays coherent. Everything is float64.
+
+window_series also returns iob1, the first of the two IOB stages: it is in
+the propagated state (the rollout needs it to carry IOB exactly over the
+horizon), but not in x_k, so SERIES leaves it out.
 """
 
 import operator
@@ -66,8 +70,9 @@ def window_series(signals, start, basal, tau_iob, tau_cob, level=0):
     """The series of inputs a predictor sees, from step start on.
 
     Indices are absolute: every array has the length of the recording, is
-    NaN before start and finite from start. IOB and COB start from 0 at
-    start, because the device has only the window.
+    NaN before start and finite from start. IOB (both stages, iob1 and iob)
+    and COB start from 0 at start, because the device has only the window.
+    tau_iob is the time constant of one IOB stage, the same for both.
 
     start must be an integer: a float raises TypeError instead of being
     truncated. level=True passes as level 1, since True == 1.
@@ -84,11 +89,13 @@ def window_series(signals, start, basal, tau_iob, tau_cob, level=0):
     part = {k: np.asarray(signals[k])[start:] for k in INPUTS}
     i = excess(part["insulin"], basal)
     c = announced(part, level)
+    iob1 = exponential_trace(i, tau_iob, x0=0.0)
     raw = {
         "g": g[start:],
         "i": i,
         "c": c,
-        "iob": exponential_trace(i, tau_iob, x0=0.0),
+        "iob1": iob1,
+        "iob": exponential_trace(iob1, tau_iob, x0=0.0),
         "cob": cob(c, tau_cob),
     }
     out = {}
