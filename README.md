@@ -18,7 +18,7 @@ The full study design (pre-registered decisions, statistics, phases) is in
 |-------|----------|--------|
 | 1 | The 30 virtual patients, source hashes, steady-state check | done |
 | 2 | Simulation of the primary grid: 180 files (30 patients x 6 replicates), job runner; results in [`docs/primary_simulation.md`](docs/primary_simulation.md) | done |
-| 3 | Data splits (timeline of training, validation, embargo and lockbox days) done; IOB/COB filters and the train/lockbox split of the files in progress | in progress |
+| 3 | Data splits (timeline of training, validation, embargo and lockbox days) done; IOB/COB filters and the train/lockbox split of the files in progress | done |
 | 4–7 | Predictors, tuning, evaluation, statistics | planned |
 | 8 | Graphical interface | planned |
 
