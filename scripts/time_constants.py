@@ -156,8 +156,10 @@ def report(sizes, rows):
             f"| {label} | {summary(ins)[i]:.1f} | {summary(med)[i]:.1f} |"
         )
     lines += [
-        f"| **tau** (from the median) | **{tau(t_ins):.1f}** "
-        f"| **{tau(t_med):.1f}** |",
+        # IOB has two identical stages in cascade (glukoop.filters): each
+        # carries half of the mean delay, so its tau comes from T / 2.
+        "| **tau** (from the median; for IOB, of one stage, from T / 2) "
+        f"| **{tau(t_ins / 2):.1f}** | **{tau(t_med):.1f}** |",
         "",
         "## Per patient",
         "",

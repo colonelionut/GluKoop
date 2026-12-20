@@ -12,7 +12,7 @@ Meal sizes from `daily_meals` (10000 days, seed 0, 37349 meals): median 58 g, sm
 | median | 135.3 | 112.7 |
 | min | 90.2 | 76.4 |
 | max | 216.4 | 183.5 |
-| **tau** (from the median) | **132.8** | **110.2** |
+| **tau** (from the median; for IOB, of one stage, from T / 2) | **65.1** | **110.2** |
 
 ## Per patient
 
