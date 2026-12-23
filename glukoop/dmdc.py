@@ -32,6 +32,7 @@ import numpy as np
 from glukoop.predictor_inputs import _orders, state
 from glukoop.predictors import (
     Linear,
+    _check_filters,
     _horizon,
     _rollout,
     fit_scaler,
@@ -107,6 +108,7 @@ def fit_path(series, window, p, q, fractions):
     p, q = _orders(p, q)
     fractions = [_fraction(f) for f in fractions]
     scaler = fit_scaler(series, window)
+    _check_filters(series, window)
     origins = fit_origins(window, max(p, q) - 1)
     if len(origins) == 0:
         raise ValueError(f"{window} is too short for p = {p}, q = {q}")
