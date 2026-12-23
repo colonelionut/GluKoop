@@ -19,7 +19,7 @@ The full study design (pre-registered decisions, statistics, phases) is in
 | 1 | The 30 virtual patients, source hashes, steady-state check | done |
 | 2 | Simulation of the primary grid: 180 files (30 patients x 6 replicates), job runner; results in [`docs/primary_simulation.md`](docs/primary_simulation.md) | done |
 | 3 | Timeline of training, validation, embargo and lockbox days; causal IOB/COB filters; train/lockbox split of the simulation files, with the hashes of the lockbox; IOB/COB time constants (IOB: two stages of τ = 65.1 min each, COB: τ = 110.2 min; [`docs/time_constants.md`](docs/time_constants.md)) | done |
-| 4 | Inputs and predictors: input series and state builder (`glukoop/predictor_inputs.py`) done; persistence, ARX, ARX + IOB/COB, structured EDMD and DMDc in progress | in progress |
+| 4 | Inputs and predictors: input series and state builder; persistence, ARX and ARX + IOB/COB; structured EDMD (the Koopman predictor); DMDc. Checked on the development replicate only; EDMD has not been compared with the linear models yet | done |
 | 5–7 | Tuning, final evaluation, statistics | planned |
 | 8 | Graphical interface | planned |
 
@@ -63,14 +63,20 @@ glukoop/
   filters.py           Stage 3: causal IOB/COB filters, mean residence time of a response
   data.py              Stage 3: train/lockbox split of the files, loading, lockbox opening
   predictor_inputs.py  Stage 4: input series of the predictors, state x_k and target
+  predictors.py        Stage 4: scalers, ridge regression, rollout, RMSE; persistence, ARX, ARX + IOB/COB
+  edmd.py              Stage 4: structured EDMD, the Koopman predictor, and its diagnostics
+  dmdc.py              Stage 4: DMD with control, the published baseline
 tests/
   test_patients.py, test_simulate.py, test_runner.py, test_splits.py,
-  test_filters.py, test_data.py, test_time_constants.py, test_predictor_inputs.py
+  test_filters.py, test_data.py, test_time_constants.py, test_predictor_inputs.py,
+  test_predictors.py, test_edmd.py, test_dmdc.py
+  koopman_data.py      synthetic data shared by test_edmd.py and test_dmdc.py (no tests)
 scripts/
   check_runs.py        checks the 180 simulation files of the primary grid
   make_audit_figures.py  figures of the simulator audit
   split_lockbox.py     Stage 3: splits every file into training and lockbox parts
   time_constants.py    Stage 3: computes the IOB/COB time constants (Tier 2)
+  sanity_4a.py         Stage 4: checks the linear predictors on the development replicate
 docs/
   simglucose_parameters.md   meaning, unit and role of every patient parameter
   simglucose_audit.md        audit of the simulator, with figures
@@ -102,6 +108,44 @@ opened once, by the final evaluation script, only after `protocol-freeze`;
 `docs/lockbox.sha256` records the hash of every lockbox file, and the opening is
 logged in `docs/lockbox_access.log` (see "Lockbox and development data" in the
 protocol).
+
+## Predictors
+
+Each fitted predictor has the same three functions: `fit_path` (one SVD for the whole
+grid of the regularization), `fit` (one value) and `predict` (all origins at
+once, in mg/dL). A model is used with the `predict` of its own module.
+
+| Predictor | Module | Regularization |
+|---|---|---|
+| Persistence | `glukoop/predictors.py` (`persistence`) | none, no fit |
+| ARX | `glukoop/predictors.py`, `kind="arx"` | ridge, `lam` |
+| ARX + IOB/COB | `glukoop/predictors.py`, `kind="arx_iob_cob"` | ridge, `lam` |
+| Structured EDMD | `glukoop/edmd.py` | ridge, `lam` |
+| DMDc | `glukoop/dmdc.py` | truncated SVD, `fraction` of the full rank |
+
+For example, for one patient of the development replicate and d = 7 days:
+
+```python
+from glukoop import edmd
+from glukoop.data import load_development
+from glukoop.filters import TAU_COB, TAU_IOB
+from glukoop.predictor_inputs import window_series
+from glukoop.runner import jobs, patients
+from glukoop.splits import train_window, tune_window, validation_origins
+
+job = next(jobs(replicates=[0]))
+signals, _ = load_development(job)
+basal = patients()[job.patient_index].basal
+series = window_series(
+    signals, train_window(7).start, basal, TAU_IOB, TAU_COB
+)
+model = edmd.fit(series, tune_window(7), p=12, q=12, lam=1.0)
+pred = edmd.predict(model, series, validation_origins())  # (276, 24), mg/dL
+```
+
+`pred[:, h - 1]` is the prediction h steps (5 h minutes) after each origin. The
+values of p, q and lam are only an example: the configuration is selected in
+Stage 5. The definitions are in Stage 4 of the protocol.
 
 ## Related exploratory work
 
@@ -206,6 +250,14 @@ The scripts import the package, so they are run from the project root with
 ```bash
 PYTHONPATH=. python scripts/split_lockbox.py     # training / lockbox split, hashes
 PYTHONPATH=. python scripts/time_constants.py    # writes docs/time_constants.md
+```
+
+The sanity check of the linear predictors reads only the development replicate and
+takes a few seconds. It writes `data/sanity_4a.csv` (not tracked by git) and prints
+a summary; its fixed setting (p = q = 12, λ = 1) is not a selection:
+
+```bash
+PYTHONPATH=. python scripts/sanity_4a.py
 ```
 
 `pytest` also needs the project root as the working directory.
