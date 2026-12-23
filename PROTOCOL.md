@@ -444,8 +444,13 @@ the validation day.
 Everything learned from data (normalization, regularization, ARX orders, SVD
 truncation rank) is fitted on the d training days only and then applied unchanged
 elsewhere. Normalization uses one scaler per physical signal (glucose, insulin,
-carbohydrates, IOB, COB), applied identically to all lags of that signal: separate
+carbohydrates, IOB, COB, and IOB¹, which is propagated but is not a regressor),
+applied identically to all lags of that signal: separate
 scalers per lag would break the exact shift structure of the models (Stage 4).
+A scaler is the mean and the standard deviation (with denominator n) of the signal
+over every step of the window the model is fitted on, burn-in included: the d
+training days for the final model, the first d − 1 of them for tuning. A signal
+that is constant or not finite in the window is an error, not a special case.
 Hyperparameters are selected by RMSE at 60 minutes against CGM on the validation
 day.
 
@@ -527,7 +532,14 @@ them first, with the scalers of the fit (Stage 3, Preprocessing).
    state, with [A B] = X′ [X; U]⁺, where the pseudoinverse is computed by an SVD
    truncated at rank r, as published by Proctor et al. It is evaluated as the
    method is used in the literature: the truncation acts on the whole of [A B],
-   including the rows that only shift lags.
+   including the rows that only shift lags. There is one truncation, on
+   Ω = [X; U]. The second projection of Proctor et al., on the basis of X′, only
+   serves the reduced model of the dynamic modes and is not applied. The full rank
+   is the numerical rank of Ω (singular values above s_max · max(dim Ω) · ε, with ε
+   the float64 precision), and a fraction f of it gives r = max(1, round(f · full
+   rank)), a half rounding to the even integer. The constant is a row like any
+   other, so after a truncation its learned row is no longer exactly 1 ← 1; this is
+   how the method behaves, and A[0, 0] is reported.
 
 The quadratic terms are physiologically motivated: insulin action depends on the
 product of glucose and active insulin, which is exactly the nonlinearity of the
@@ -588,6 +600,32 @@ its two computed eigenvalues split by about the square root of the rounding erro
 around 10⁻⁸. The spectrum test compares them with α_I at a tolerance of 10⁻⁶,
 not at machine precision.
 
+**Propagated state, as implemented (`glukoop/predictors.py`).** The state that is
+iterated is z_k = [x_k, IOB¹_k], of dimension p + 2q + 2, in normalized
+coordinates, with the input v_k = [ĩ_k, c̃_k]. ARX and ARX + IOB/COB share this
+state, the exact rows and the code of the fit; they differ only in the columns the
+regression may use. For ARX, the coefficients of IOB and COB in the glucose row are
+exactly 0, so it is nested in ARX + IOB/COB by construction. A is block triangular:
+the constant, the filters and the input registers do not depend on glucose. The
+spectrum is therefore read block by block, never from the eigenvalues of the whole
+of A, because the zeros of the registers are defective as well. For each fit we
+report the largest modulus of the learned poles (ρ_g, the roots of the AR
+polynomial), since the spectral radius of A is never below 1 (the constant), and
+the effective degrees of freedom and the condition number of the regression.
+
+**Lifted state, as implemented (`glukoop/edmd.py`).** EDMD iterates [z_k, ψ_k], of
+dimension p + 2q + 8, where ψ_k holds the six standardized products in the order
+g̃², g̃·IÕB, g̃·CÕB, IÕB², IÕB·CÕB, CÕB², with IOB the output of the cascade. The
+seven learned rows come from one ridge regression with seven targets, on x_k without
+the constant, ψ_k and u_k, with the same λn. The exact rows are those of
+ARX + IOB/COB, with 0 on ψ. ψ is computed from data only at the origin; over the
+horizon it follows its learned rows. For each fit we report, besides the
+quantities above, the closure residual of each observable, 1 − R² of its row on the
+fit rows (near 0 means almost closed), and ρ_M, the largest modulus of the learned
+eigenvalues, those of the block of A on the glucose lags and ψ. We also count the
+predictions outside [0, 1000] mg/dL. None of these diagnostics selects or changes a
+model.
+
 ### Why the comparison is fair
 
 The three main predictors are nested:
@@ -615,6 +653,11 @@ the ladder, as a published baseline.
   EDMD, the lifted state is propagated linearly, without re-lifting at each step,
   as in the Koopman-based MPC framework of Korda and Mezić; this is the form the
   follow-up MPC controller will use.
+- The first step uses the real input u_k. Every later step uses the assumed input,
+  zero insulin above basal and zero carbohydrates, which in normalized coordinates
+  is (0 − μ) / σ, not 0.
+- Predictions are never clipped or replaced. A prediction that is not finite gives
+  an RMSE of +∞ at that horizon (Stage 5, Selection rule).
 - No post-hoc stabilization: a model whose spectral radius exceeds 1 is reported
   and evaluated as it is.
 - The neural Koopman model (learned observables, PyTorch) is an optional extension
@@ -1055,3 +1098,5 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-19 | Time constants computed by the Stage 3 rule: τ_IOB = 132.8 min, τ_COB = 110.2 min (Tier 2); the result, with its spread across patients, is in Stage 3 and `docs/time_constants.md`. No predictor was run. Tier 1 unchanged. |
 | 2026-12-20 | Stage 4 inputs implemented in `glukoop/predictor_inputs.py`; the layout of the state vector is written in Stage 4 (Common inputs). Stage 3: IOB, COB and the scalers are computed separately for each d. Limitations: the filters start at the window. Numerical conventions: ridge may also be solved through the SVD of the centered data, equivalent to the augmented least-squares form. Stage 7: the event error rate and the IOB/COB sensitivity analysis marked SCSS, as in the scope table. All operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
 | 2026-12-20 | IOB redefined as two identical first-order filters in cascade, each with α_I = 1 − 2Δt / T_insulin (Stage 3); T_insulin and the rule for it are unchanged, COB is unchanged. Decided from the structure of S2008 alone: on the 30 patients' insulin subsystem, a single filter explained a mean 50% of the variance of the insulin action X over 20 days of boluses, the cascade 94%. No predictor and no simulated replicate was used. The first stage is a propagated state, not a regressor (Stage 4). Stage 7: map of where EDMD gains or loses, by CGM band and IOB tertile, descriptive, with its expected pattern written before any EDMD run. Operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
+| 2026-12-23 | Persistence, ARX and ARX + IOB/COB implemented in `glukoop/predictors.py`, as defined in Stage 4: no definition, filter, grid or selection rule changed. Written down as implemented: the scalers (IOB¹ has one too; standard deviation with denominator n; computed on every step of the fit window, burn-in included, which is the first d − 1 days for tuning) in Stage 3, Preprocessing; the propagated state, the spectrum read by blocks and the assumed future input in normalized coordinates in Stage 4. First run of any predictor: `scripts/sanity_4a.py`, on the development replicate only, days 1–21, with p = q = 12 and λ = 1, a fixed setting and not a selection. Seen there, against CGM on the validation day: both linear models beat persistence at 60 minutes in 29 of 30 patients at every d, and no prediction was non-finite. Because ARX was worse than persistence at 15 minutes, the same setting was also run with the other three λ of the grid, to tell a bug from the penalty: at λ = 10⁻⁴ and 10⁻², ARX beats persistence at 15 minutes in all 30 patients (d = 21). Nothing was changed because of these numbers. EDMD and DMDc are not implemented and were not run. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
+| 2026-12-23 | Structured EDMD (`glukoop/edmd.py`) and DMDc (`glukoop/dmdc.py`) implemented as defined in Stage 4: no dictionary, filter, grid or selection rule changed. Clarified for DMDc, before any comparison: a single truncation, on Ω, without the projection on the basis of X′; the definition of the full rank and of the rounding of r; the constant row is learned. Written down for EDMD: the order of the lifted state, the closure residual, ρ_M and the count of predictions outside [0, 1000] mg/dL, all descriptive. Both were run on the development replicate only, days 1–21, over the whole grid of Stage 5, to check that they are finite and to read the diagnostics. The errors of EDMD and DMDc were not computed, so the Koopman-versus-linear contrast has not been seen. Seen there: no non-finite prediction; ρ_M > 1 in 31 of 4320 EDMD fits, all at λ ≤ 10⁻²; for two patients (adolescent#006, adult#007) the 2-day tuning window of d = 3 has only meal boluses and no rescue, so the insulin lags repeat the carbohydrate lags exactly and the data matrix is singular, which ridge and the numerical rank both handle. Nothing was changed because of these numbers. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
