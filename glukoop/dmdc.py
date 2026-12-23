@@ -40,6 +40,8 @@ from glukoop.predictors import (
 )
 from glukoop.splits import HORIZON, fit_origins
 
+TIE = 1e-8  # relative gap under which two singular values are equal
+
 
 def _fraction(fraction):
     fraction = float(fraction)
@@ -76,8 +78,17 @@ class Truncated:
             raise ValueError("X and U are zero")
 
     def rank(self, fraction):
-        """The rank kept for a fraction of the full one, at least 1."""
-        return max(1, round(_fraction(fraction) * self.full_rank))
+        """The rank kept for a fraction of the full one, at least 1.
+
+        A cut among equal singular values is moved after the last of them:
+        inside the group the basis is arbitrary, so the model would depend
+        on rounding errors, i.e. on the machine.
+        """
+        r = max(1, round(_fraction(fraction) * self.full_rank))
+        s = self._s
+        while r < self.full_rank and s[r] > s[r - 1] * (1 - TIE):
+            r += 1
+        return r
 
     def solve(self, r):
         """(A, B) from the r largest singular values."""

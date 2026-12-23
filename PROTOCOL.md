@@ -537,7 +537,9 @@ them first, with the scalers of the fit (Stage 3, Preprocessing).
    serves the reduced model of the dynamic modes and is not applied. The full rank
    is the numerical rank of Ω (singular values above s_max · max(dim Ω) · ε, with ε
    the float64 precision), and a fraction f of it gives r = max(1, round(f · full
-   rank)), a half rounding to the even integer. The constant is a row like any
+   rank)), a half rounding to the even integer. If the cut falls among equal singular
+   values (relative gap below 10⁻⁸), the whole group is kept: inside it the basis is
+   arbitrary and the model would depend on rounding errors. The constant is a row like any
    other, so after a truncation its learned row is no longer exactly 1 ← 1; this is
    how the method behaves, and A[0, 0] is reported.
 
@@ -708,8 +710,9 @@ for every training length d. Without this scaling, the same λ would regularize
   length d, by RMSE at 60 minutes against CGM on the validation day (multi-step,
   iterated predictions, as in Stage 4). The selected configuration is then refitted
   on all d days.
-- Ties are broken in favor of the simpler configuration (fewer lags, then stronger
-  regularization).
+- Ties (exactly equal scores) are broken in favor of the simpler configuration:
+  smaller p + q, then smaller p, then stronger regularization (larger λ, or smaller
+  rank fraction for DMDc).
 - A configuration whose validation predictions are not finite is scored as +∞. If
   every configuration of a model fails, the model is recorded as failed for that
   case: failures are counted and reported, never excluded.
@@ -738,6 +741,16 @@ Decisions are split into two tiers accordingly.
   averaged over the patient's replicates. Negative δ_i means EDMD is better.
   Working on δ_i keeps patients with small and large errors (children versus
   adults) on the same scale.
+- **Failed models.** A model fails for a patient and replicate if every tuning
+  configuration failed or if a prediction at the scored horizon is not finite, so
+  its RMSE does not exist. Nobody is excluded for it. If EDMD fails in at least one
+  replicate and the baseline in none, δ_i takes the worst rank, a very large
+  positive value; if only the baseline fails, a very large negative one; if both
+  fail, δ_i = 0. In the code the large values are ±(10⁶ + i), with i the index of
+  the patient, so that they are not tied. A zero is dropped by the signed-rank test
+  against 0 but counts as "within the margin" in the equivalence test, so the
+  number of failures of each model is always reported next to the result. The same
+  rule applies to every secondary comparison.
 - **Statistical versus clinical superiority.** In simulation, the variability
   between patients is small, so with 30 patients and 5 replicates even a 1%
   improvement can be statistically significant. The research question asks when
@@ -794,7 +807,7 @@ Decisions are split into two tiers accordingly.
 - **The equivalence margin:** 5% of the RMSE of ARX + IOB/COB, per patient, which on the
   relative scale is simply δ_i ∈ (−0.05, +0.05). Equivalence (TOST) is tested with
   two one-sided Wilcoxon signed-rank tests, on δ_i + 0.05 > 0 and on
-  δ_i − 0.05 < 0, each at level α. TOST is an intersection–union test, so the pair
+  δ_i − 0.05 < 0, each at level α = 0.05. TOST is an intersection–union test, so the pair
   needs no multiplicity correction of its own; its p-value is the larger of the two,
   and that p-value enters the Holm correction across the four d. Like every Wilcoxon
   test, it is a statement about the pseudomedian of δ_i, not its mean. The margin's
@@ -811,9 +824,14 @@ None of them involves the comparison between models.
 
 - The grid above and the IOB/COB time constants (chosen once, common to all
   predictors).
-- The rules of the event error rate, set by counting hypoglycemic episodes in G_p,
-  without any model.
-- How often insulin and carbohydrates are collinear in the data.
+- How often insulin and carbohydrates are collinear in the data. On seed 0, the
+  bolus of a meal comes one step after it, and the correlation between i_{k+1} and
+  c_k over the d-day window has a median of 0.97 over the 30 patients at every d
+  (range 0.82–1.00). It is exact, i.e. the data matrix is singular, for 2 of the 30
+  patients at d = 3 (adolescent#006 and adult#007) and for none at d ≥ 7.
+- The rules of the event error rate (SCSS), set by counting hypoglycemic episodes
+  in G_p, without any model. They are fixed before the SCSS lockbox is opened, not
+  before `protocol-freeze`: nothing in the DPP uses them.
 - The operational setup of the Hovorka simulation (SCSS).
 
 **Rule for seed 0:** anything may be looked at, except the difference between
@@ -845,9 +863,34 @@ lockbox.
   finite Koopman representation, the nesting test (EDMD with zero nonlinear
   coefficients reproduces ARX + IOB/COB over 24 steps), the normalized-filter test,
   and the split and scaler checks of Stage 3.
-- On seed 0, two harness checks pass: on a purely linear test system EDMD does not
-  beat the linear model significantly (null test), and shuffling the test inputs
-  makes performance collapse (permutation test).
+- Three harness checks pass. The null test and the permutation test were defined
+  here before they were run; the positive control was redefined after its first
+  version failed (see the amendments):
+  - **Null test** (`scripts/harness_checks.py`). 30 synthetic patients with purely
+    linear dynamics, g_{k+1} = g_k + a (120 − g_k) + m COB_k − s IOB_k + e_k, with
+    random a, m, s, meals and boluses per patient, e_k ~ N(0, 2²) mg/dL, 29 days,
+    one replicate, a fixed seed. They go through the code of the evaluation:
+    tuning, refit, prediction from the test origins and the primary analysis. It
+    passes if EDMD is superior, statistically or clinically, at no d, over all
+    test origins and over the quiet ones defined below. Being worse is allowed:
+    without a nonlinearity, the extra terms only cost variance.
+  - **Positive control** (same script). The same system with insulin action
+    proportional to glucose, s IOB_k g_k / 120. It passes if EDMD is statistically
+    superior at d = 21 over the quiet origins: those with no meal and no bolus in
+    the steps k + 1 … k + 11, i.e. in the scored hour, apart from the known input of
+    step k. Over all origins the result is printed, without a criterion. The null
+    test guards against a false positive of the pipeline, this one against a false
+    negative.
+  - **Permutation test** (`scripts/analyze.py --rehearsal`, on seed 0). The
+    predictions of the test origins are permuted among the origins with a fixed
+    seed, so that every target receives the prediction of another origin. For each
+    of the two models of the primary endpoint and at each d, it passes if the RMSE
+    at 60 minutes against G_p rises for all 30 patients and the median rise is at
+    least 50%. The ratios are printed pooled over the two models, because printed
+    apart they would reveal the contrast.
+- A full rehearsal on seed 0 passes: the evaluation script runs end to end with
+  the same code, and only the sources of the data differ. Its contrast between
+  models is written to a file that is not opened before `protocol-freeze`.
 - The official replicates (1–5) are simulated.
 
 ### Procedure
@@ -859,6 +902,13 @@ stores the raw predictions together with the three glucose signals (G_p, G_sc,
 CGM), the selected configuration, the seeds and the freeze commit hash. Model
 failures are stored as failures.
 
+The order matters. Tuning and refitting are done for every case, from the training
+parts only, and the final models are on disk before the lockbox is opened. Right
+after the opening, and before any prediction, the six recorded signals of every
+file are saved over the whole 29 days: G_p, G_sc and CGM are the truth, and
+insulin, carbohydrates and rescue are needed to compute the predictors' inputs
+again.
+
 Stage 7 reads only these stored predictions: no model is refitted after the lockbox
 is opened.
 
@@ -866,11 +916,11 @@ is opened.
 
 The bug is fixed, the fix is logged in the protocol amendments, and the whole
 evaluation is rerun. The corrected results are the primary ones; the amendment and
-the difference it made are reported.
+the difference it made are reported. The rerun, like a restart after a crash, reads
+the signals saved at the opening (`scripts/evaluate.py --resume`): there is no
+second opening of the lockbox.
 
 ## Stage 7: Metrics and statistical analysis
-
-*To be completed. Decisions taken so far:*
 
 ### Ground truth
 
@@ -888,6 +938,22 @@ the truth reveals differences that scoring against CGM hides.
 - **Primary metric:** RMSE at 60 minutes against plasma glucose G_p.
 - **Secondary metric:** the same RMSE against CGM, for comparability with studies
   on real data, where only CGM exists.
+- **Secondary comparisons (DPP).** The complete list, each with the effect measure,
+  the three families of tests and the Holm correction of the primary endpoint:
+  EDMD versus ARX + IOB/COB at 30 and at 120 minutes against G_p, and at 60 minutes
+  against CGM and against G_sc; at 60 minutes against G_p, EDMD versus ARX, versus
+  DMDc and versus persistence. None of them answers the research question.
+- **Quiet origins (DPP, secondary).** EDMD versus ARX + IOB/COB at 60 minutes against
+  G_p, with the same models and predictions, only over the test origins k that have
+  no input in the steps k + 1 … k + 11: meal carbohydrates 0, rescue carbohydrates 0
+  and insulin above basal at most 10⁻⁶ U in each of them. The input of step k itself
+  is allowed, since the predictors know it. The RMSE is computed per patient and
+  replicate over its quiet origins; everything after that (mean over replicates, δ,
+  the three families of tests, Holm, d_clin and d_stat) is as in the primary
+  endpoint. The number of quiet origins and their share of the squared error are
+  reported. It separates "no gain" from "a gain hidden by meals nobody knows"; it
+  does not replace the primary result, whatever it shows. It needs only the saved
+  signals and predictions.
 - **Error decomposition:** comparing the scores against CGM, G_sc and G_p separates
   the share of the error due to sensor noise (CGM → G_sc) from the share due to the
   physiological delay (G_sc → G_p).
@@ -908,21 +974,34 @@ the truth reveals differences that scoring against CGM hides.
 
 These are computed after the lockbox is opened and never feed back into any model.
 A fit on test data may describe the errors; it may never correct the predictions.
+Unless stated otherwise, each is computed at 60 minutes against G_p, for each d,
+model and patient, over the test origins of the five replicates together, and is
+reported as the median and the range over the 30 patients.
 
 - **Calibration:** the regression G_p = α + β · ĝ. Ideally β = 1 and α = 0; β > 1
   means the predictions are too smooth (they underestimate peaks and dips), α ≠ 0
-  means a systematic bias.
+  means a systematic bias. Ordinary least squares, one fit per patient.
 - **Bland–Altman analysis:** the error as a function of the glucose level, with
   limits of agreement μ ± 1.96σ, to check whether errors grow in the hypoglycemic
-  range.
+  range. μ and σ are the mean and the standard deviation of ĝ − G_p, over all
+  origins and within the bands of the true G_p at the target: below 70, 70–180,
+  above 180 up to 250, above 250 mg/dL.
 - **Time lag:** the lag that maximizes the cross-correlation between prediction and
-  truth, i.e. how many minutes a predictor effectively runs behind.
+  truth, i.e. how many minutes a predictor effectively runs behind: the ℓ, from 0
+  to 24 steps, with the largest Pearson correlation between ĝ for time t and G_p at
+  time t − ℓ. The correlation is computed within each replicate and averaged over
+  the five.
+- **Error decomposition.** As the mean squared errors add up and the RMSE do not,
+  the shares are the differences MSE_CGM − MSE_Gsc (sensor noise) and
+  MSE_Gsc − MSE_Gp (physiological delay), next to the three RMSE.
 - **Where EDMD gains or loses.** For each patient, the test origins are grouped by
   the CGM value at the origin (below 70, 70–180, 180–250, above 250 mg/dL) and by
   the tertile of IOB_k among that patient's test origins. In each cell we report
   the median over patients of the difference RMSE_EDMD − RMSE_ARX+IOB/COB at
   60 minutes against G_p, with the number of origins behind it. Cells with fewer
-  than 50 origins for a patient are left out for that patient. No test is run on
+  than 50 origins for a patient are left out for that patient. The origins of the
+  five replicates are taken together, also for the tertiles, and the bands are
+  those of the Bland–Altman analysis. No test is run on
   this map; it describes where in the state space the primary result comes from.
   The structure of S2008 predicts any gain in the cells of high glucose and high
   IOB, where insulin action scales with glucose; this prediction is written here
@@ -934,7 +1013,10 @@ A model can predict well in open loop and still be useless for control if its
 response to an input has the wrong sign. For every linear model in lifted
 coordinates, the impulse response h_j = C A^{j−1} B (j = 1, …, 24) is computed
 directly from (A, B, C), and we report the share of patients for which insulin
-lowers glucose and carbohydrates raise it.
+lowers glucose and carbohydrates raise it. The sign is that of the sum
+h_1 + … + h_24, taken separately for insulin and for carbohydrates, and the share is
+the percentage of the 150 cases (30 patients, 5 replicates) at each d, for each of
+the four fitted models.
 
 This check matters specifically in our data: under `BBController`, every meal bolus
 equals carbs / CR, so the insulin and carbohydrate columns are almost collinear.
@@ -988,9 +1070,9 @@ predictor, the share of the persistence-to-oracle gap it closes at 60 minutes:
 not a strict lower bound: a model could learn the typical timing of meals, which
 the oracle ignores.
 
-### Still to be fixed before the freeze
+### Still to be fixed before the SCSS lockbox is opened
 
-- The exact rules of the event error rate (Tier 2, calibrated on seed 0): the
+- The exact rules of the event error rate (SCSS, Tier 2, calibrated on seed 0): the
   hypoglycemia threshold (70 mg/dL), the minimum duration of an episode, the
   minimum separation between two episodes, and the time tolerance for matching a
   predicted event to a real one.
@@ -1051,6 +1133,10 @@ Known in advance, and reported with the results:
   uses IOB and COB, including both models of the primary endpoint; it does
   handicap ARX + IOB/COB and EDMD slightly against raw ARX at small d, since only
   the rows whose lags reach before the window are dropped.
+- **Skewed differences.** The signed-rank test and its interval assume that δ is
+  symmetric across patients. If it is strongly skewed, the error rates can go
+  somewhat above their nominal levels. The distribution of δ is therefore shown
+  for every d next to the result; the tests are not changed.
 
 ## Numerical conventions
 
@@ -1100,3 +1186,9 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-20 | IOB redefined as two identical first-order filters in cascade, each with α_I = 1 − 2Δt / T_insulin (Stage 3); T_insulin and the rule for it are unchanged, COB is unchanged. Decided from the structure of S2008 alone: on the 30 patients' insulin subsystem, a single filter explained a mean 50% of the variance of the insulin action X over 20 days of boluses, the cascade 94%. No predictor and no simulated replicate was used. The first stage is a propagated state, not a regressor (Stage 4). Stage 7: map of where EDMD gains or loses, by CGM band and IOB tertile, descriptive, with its expected pattern written before any EDMD run. Operational (Tier 2), before `protocol-freeze`; no predictor was run. Tier 1 unchanged. |
 | 2026-12-23 | Persistence, ARX and ARX + IOB/COB implemented in `glukoop/predictors.py`, as defined in Stage 4: no definition, filter, grid or selection rule changed. Written down as implemented: the scalers (IOB¹ has one too; standard deviation with denominator n; computed on every step of the fit window, burn-in included, which is the first d − 1 days for tuning) in Stage 3, Preprocessing; the propagated state, the spectrum read by blocks and the assumed future input in normalized coordinates in Stage 4. First run of any predictor: `scripts/sanity_4a.py`, on the development replicate only, days 1–21, with p = q = 12 and λ = 1, a fixed setting and not a selection. Seen there, against CGM on the validation day: both linear models beat persistence at 60 minutes in 29 of 30 patients at every d, and no prediction was non-finite. Because ARX was worse than persistence at 15 minutes, the same setting was also run with the other three λ of the grid, to tell a bug from the penalty: at λ = 10⁻⁴ and 10⁻², ARX beats persistence at 15 minutes in all 30 patients (d = 21). Nothing was changed because of these numbers. EDMD and DMDc are not implemented and were not run. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
 | 2026-12-23 | Structured EDMD (`glukoop/edmd.py`) and DMDc (`glukoop/dmdc.py`) implemented as defined in Stage 4: no dictionary, filter, grid or selection rule changed. Clarified for DMDc, before any comparison: a single truncation, on Ω, without the projection on the basis of X′; the definition of the full rank and of the rounding of r; the constant row is learned. Written down for EDMD: the order of the lifted state, the closure residual, ρ_M and the count of predictions outside [0, 1000] mg/dL, all descriptive. Both were run on the development replicate only, days 1–21, over the whole grid of Stage 5, to check that they are finite and to read the diagnostics. The errors of EDMD and DMDc were not computed, so the Koopman-versus-linear contrast has not been seen. Seen there: no non-finite prediction; ρ_M > 1 in 31 of 4320 EDMD fits, all at λ ≤ 10⁻²; for two patients (adolescent#006, adult#007) the 2-day tuning window of d = 3 has only meal boluses and no rescue, so the insulin lags repeat the carbohydrate lags exactly and the data matrix is singular, which ridge and the numerical rank both handle. Nothing was changed because of these numbers. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
+| 2026-12-23 | Stage 5, Selection rule: the order of the tie-break made complete (p + q, then p, then regularization); "fewer lags" did not order pairs such as (3, 12) and (6, 6). Written before the tuning code was run on the project's data; in a separate check on 12 patients of the development replicate, no tie occurred. On those patients q = 24, the edge of its grid, was selected in 60–75% of the cases; the grid was kept. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
+| 2026-12-23 | Completed before the freeze, before the harness checks and the rehearsal were run. Stage 5: the level of the two TOST tests written as a number (α = 0.05, as in the rest of Tier 1); how a failed model enters the tests; the collinearity of insulin and carbohydrates on seed 0; the rules of the event error rate moved to before the SCSS lockbox, since only the SCSS uses them. The grids were kept: on seed 0 (30 patients, 4 values of d), q = 24 was selected in 58–73% of the cases depending on the model, λ = 10⁻⁴ in 49–53% and λ = 10² never. Stage 6: the null test and the permutation test defined, a positive control added, the order of the final evaluation, and the rerun from the saved signals instead of a second opening. Stage 7: the secondary comparisons listed; calibration, Bland–Altman, time lag, error decomposition, error map and impulse response defined exactly. The first two points complete Tier 1 where it was silent; no decision of Tier 1 is changed. In the project's code, the Koopman-versus-linear contrast on seed 0 has been neither printed nor used for any of these decisions. |
+| 2026-12-23 | Stage 6, positive control redefined after it failed. Its first version asked for statistical superiority of EDMD at d = 21 over all test origins; EDMD came out worse there, δ = +0.013 [+0.010; +0.017]. A diagnosis on 12 of the synthetic patients showed that no model could have passed: at 60 minutes the error comes mostly from meals that start after the origin, and even the true equations with the true parameters, under the same assumption of no future meals, were 2.5% worse than ARX + IOB/COB. Over the origins with no meal or bolus in the scored hour, the true equations were 6.5% better and EDMD 1.9% better. The criterion is now read on those origins, and the null test must hold on them too. The new version was chosen with these numbers known, so it shows that the pipeline can detect a gain, and is not independent evidence for EDMD. Synthetic data only; no model, grid, endpoint or test of the study was changed. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
+| 2026-12-23 | Stage 4, DMDc: a truncation that falls among equal singular values keeps the whole group. Found by repeating the seed-0 tuning on a second machine: ARX, ARX + IOB/COB and EDMD agreed to 10⁻¹², but 81 of 4320 DMDc scores did not, and one of the 120 DMDc choices changed (adult#003, d = 14). With the rule, permuting the rows of Ω moves no score by more than 10⁻⁹; without it, 82 move, by up to 17%. DMDc enters only a secondary comparison; the models of the primary endpoint are unchanged. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
+| 2026-12-23 | The file with the seed-0 contrast (`DO_NOT_OPEN.json`) was opened before `protocol-freeze`, by the AI assistant (Claude) that reviewed the code, to check it against a second implementation; the review also recomputed the contrast. The primary results agreed to 10⁻¹³. The DMDc rule above was proposed after that. No decision about the primary endpoint, its tests, the margin, the grids or the dictionary was changed because of it. |
+| 2026-12-23 | Stage 7: the comparison over the quiet origins added as a secondary analysis, and the effect of a skewed δ added to Limitations. Both were proposed in `CONCLUSIONS.md` before the seed-0 contrast was opened; their text was written after that, by the assistant that had seen the contrast over all origins. EDMD and ARX + IOB/COB had not been compared over the quiet origins of any virtual patient. The grids are kept. The code of the quiet-origin analysis may be written after the opening, because it reads only saved files and is fully defined here. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |

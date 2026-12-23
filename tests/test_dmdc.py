@@ -363,3 +363,23 @@ def test_real_data_r00(d):
         assert pred.shape == (276, 12)
         score = rmse(pred, series["g"], origins, 60)
         assert np.isfinite(score) == np.isfinite(pred[:, 11]).all()
+
+
+def test_a_cut_among_equal_singular_values_keeps_the_group():
+    # Four equal singular values, between 5 and 1. The columns of omega
+    # are orthogonal; half of the full rank, 3, would cut the group in two.
+    rng = np.random.default_rng(0)
+    basis = np.linalg.qr(rng.normal(size=(50, 6)))[0]
+    omega = basis * [5.0, 2.0, 2.0, 2.0, 2.0, 1.0]
+    X1 = rng.normal(size=(50, 4))
+    svd = Truncated(omega[:, :4], omega[:, 4:], X1)
+    assert svd.full_rank == 6
+    assert svd.rank(0.5) == 5
+    assert svd.rank(0.1) == 1  # a cut before the group stays
+    assert svd.rank(1.0) == 6
+    order = rng.permutation(50)
+    again = Truncated(omega[order, :4], omega[order, 4:], X1[order])
+    for one, two in zip(
+        svd.solve(5), again.solve(again.rank(0.5)), strict=True
+    ):
+        assert_allclose(one, two, atol=1e-12)
