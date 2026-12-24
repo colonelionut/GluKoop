@@ -271,6 +271,73 @@ matters more when it swings. The gain may thus follow glucose variability, not a
 may come from meals that no real child would eat. Against this simple reading, the
 adolescents also vary more than the adults, yet gain about as little.
 
+### 4.6 What the errors look like
+
+These analyses are defined in the protocol, use the predictions of section 3 and carry
+no test. Values are medians over the 30 patients, at 60 minutes against G_p.
+
+**Where EDMD gains.** RMSE of EDMD minus RMSE of ARX + IOB/COB (mg/dL), by the glucose
+and the insulin on board (IOB) at the time of prediction, for d = 21, with the number of
+patients behind each cell:
+
+| CGM, mg/dL | IOB low | IOB middle | IOB high |
+|---|---|---|---|
+| above 250 | **−5.3** (6) | −0.6 (2) | **−3.5** (11) |
+| 180–250 | −0.6 (18) | −0.4 (16) | −0.9 (26) |
+| 70–180 | 0.0 (30) | +0.1 (30) | −0.5 (30) |
+| below 70 | +1.3 (13) | +1.3 (17) | **−4.9** (7) |
+
+![RMSE difference by glucose and insulin on board](docs/figures/state_map.png)
+
+- **The prediction made in advance is confirmed only in part.** Before any EDMD was run,
+  the protocol predicted any gain at high glucose with high IOB. EDMD does gain there, at
+  every d (−1.0, −2.1, −3.8, −3.5). But it gains as much in two cells that were not
+  predicted: low glucose with high IOB, and, at d = 21, high glucose with low IOB.
+- **With high IOB, EDMD is never behind:** the difference is below 0 in all four glucose
+  bands and at every d.
+- **In the normal range there is almost nothing to gain.** That range holds most of the
+  prediction times, which is why the overall result is equivalence.
+- **A possible reading, made after the results.** A linear model misses a product
+  g × IOB most where both are far from their means, that is, in the corners of the map.
+  Three of the four corners show a gain; the fourth, low glucose with low IOB, a small
+  loss. The outer cells rest on few patients, and not the same ones.
+
+![Difference of every patient, by age group](docs/figures/delta_by_patient.png)
+
+**How good the predictions are, d = 21:**
+
+| | Persistence | ARX | ARX + IOB/COB | EDMD | DMDc |
+|---|---|---|---|---|---|
+| Calibration slope β (ideal 1) | 0.45 | 0.85 | 0.87 | 0.88 | 0.84 |
+| Effective delay, min | 70 | 30 | 25 | 25 | 25 |
+| Mean error when G_p < 70, mg/dL | +40 | +30 | +25 | +25 | +24 |
+| Mean error when G_p > 250, mg/dL | −98 | −42 | −42 | −42 | −38 |
+| Half-width of the limits of agreement, mg/dL | 72 | 49 | 45 | 43 | 43 |
+
+- **Every model misses hypoglycemia.** When glucose turns out below 70 mg/dL, the
+  predictions are about 25–30 mg/dL too high, EDMD like the linear models. Some of this is
+  expected, because the times are chosen by their outcome, but none of these models
+  could be used as a hypoglycemia alarm as it is.
+- **Predictions are slightly too extreme** (β below 1), not too smooth.
+- **Sensor noise** makes up about 20% of the squared error measured against CGM. The
+  delay between blood and sensor has the opposite sign (about −37%): the models learn
+  from CGM and follow it better than they follow the blood.
+
+**Do the models understand insulin?** Share of the 150 fitted models in which insulin
+lowers glucose, by the sum of the impulse response:
+
+| | d = 3 | 7 | 14 | 21 |
+|---|---|---|---|---|
+| ARX | 69% | 81% | 87% | 88% |
+| ARX + IOB/COB | 79% | 86% | 91% | 92% |
+| EDMD | 78% | 85% | 89% | 91% |
+| DMDc | 75% | 79% | 80% | 79% |
+
+Carbohydrates raise glucose in 96–100% of them. **About one EDMD in eleven, even with 21
+days, has learned that insulin raises glucose.** This hardly hurts prediction, because
+meals and boluses come together, but such a model must not be used to choose insulin
+doses. The quadratic terms do not solve this.
+
 ## 5. Every situation at a glance
 
 | Situation | Does EDMD win? | Size |
@@ -378,8 +445,8 @@ errors when singular values were equal. EDMD and ARX were not affected.
    a local tag when the test days were opened.
 9. **Adult-sized meals for children.** They make the children's glucose swing more than
    is realistic, exactly where EDMD gains most (section 4.5).
-10. **RMSE is not safety.** Hypoglycemia, the dangerous case, was not analyzed
-   separately.
+10. **RMSE is not safety.** All models overestimate glucose when it is below 70 mg/dL
+   (section 4.6), and the detection of hypoglycemia was not evaluated.
 
 ## 9. What can and cannot be claimed
 
@@ -435,8 +502,6 @@ published values, and patients never used in development.
 
 ## 12. Still to do
 
-- Descriptive analyses defined in the protocol: distribution of δ, calibration,
-  Bland–Altman, time lag, error by glucose and IOB, impulse response.
 - Proposed for later, with the hypotheses fixed first: children with meals scaled to
   their size; whether the gain grows with glucose variability at any age; a direct test
   of the difference between age groups. The generated patients of Stage 1b can show
@@ -452,6 +517,7 @@ published values, and patients never used in development.
 | 3, 4.2, 4.3 | `scripts/analyze.py`, `data/evaluation/official/results.json` |
 | 4.1 | `scripts/quiet_origins.py`, `data/evaluation/official/quiet_origins.json` |
 | 4.4 | the p-values above, multiplied by 8 |
+| 4.6 | `scripts/describe.py`, `scripts/describe_figures.py`, `data/evaluation/official/descriptive.json` |
 | 4.5 | the δ of each patient in the two JSON files above; group table from `docs/primary_simulation.md` |
 | 6 | the same scripts with `--rehearsal`; `scripts/harness_checks.py`; `pytest` |
 | 7 | the reports in `docs/`; `scripts/tune_seed0.py`; `PROTOCOL.md` |

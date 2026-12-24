@@ -41,7 +41,7 @@ virtual patients only.
 | 5 | Tuning on the last training day, 36 configurations per model | done |
 | 6 | Final evaluation: 150 official files, lockbox opened once on 2026-12-23 | done |
 | 7 | Primary and secondary comparisons, quiet-time analysis | done |
-| 7 | Descriptive analyses: calibration, Bland–Altman, time lag, error decomposition, state map, impulse signs | in progress |
+| 7 | Descriptive analyses: calibration, Bland–Altman, time lag, error decomposition, state map, impulse signs | done |
 | 8 | Graphical interface | planned |
 
 The first phase (DPP, 31 December 2026) covers the primary analysis on UVA/Padova;

@@ -2,7 +2,7 @@
 
 > **Status, 2026-12-23: frozen and run.** The text of this protocol was frozen by the
 > tag `protocol-freeze` and the DPP lockbox has been opened, once. Everything except
-> this note, the section "Official results" and the last three rows of the amendments
+> this note, the section "Official results" and the last four rows of the amendments
 > is the frozen text, unchanged. The interpretation is in `CONCLUSIONS.md`.
 
 The Koopman operator is an important tool for nonlinear systems: it represents
@@ -1269,10 +1269,61 @@ just below the limit before it.
 
 Quiet origins per file: median 1594 of 1992, range 1349–1738.
 
-### Not yet run
+### Descriptive analyses
 
-The error decomposition, the descriptive analyses of the errors and the physiological
-consistency check of Stage 7. They read only saved files and are defined above.
+Median over the 30 patients, at 60 minutes against G_p. The ranges and the other bands
+are printed by `scripts/describe.py`.
+
+| | d | Persistence | ARX | ARX + IOB/COB | EDMD | DMDc |
+|---|---|---|---|---|---|---|
+| Calibration, β | 3 | 0.45 | 0.85 | 0.85 | 0.85 | 0.82 |
+| | 21 | 0.45 | 0.85 | 0.87 | 0.88 | 0.84 |
+| Calibration, α (mg/dL) | 3 | 73 | 23 | 21 | 22 | 29 |
+| | 21 | 73 | 21 | 19 | 18 | 24 |
+| Bland–Altman, mean error (mg/dL) | 21 | 1 | −2 | −2 | −2 | −2 |
+| … G_p below 70 | 21 | 40 | 30 | 25 | 25 | 24 |
+| … G_p 70–180 | 21 | 6 | 0 | 1 | 0 | 0 |
+| … G_p 180–250 | 21 | −38 | −22 | −19 | −18 | −17 |
+| … G_p above 250 | 21 | −98 | −42 | −42 | −42 | −38 |
+| Limits of agreement, half-width (mg/dL) | 21 | 72 | 49 | 45 | 43 | 43 |
+| Time lag (min) | 21 | 70 | 30 | 25 | 25 | 25 |
+| Share of MSE against CGM: sensor noise | 21 | 4% | 18% | 20% | 22% | 21% |
+| … physiological delay | 21 | −24% | −37% | −36% | −38% | −38% |
+| … error against G_p | 21 | 120% | 120% | 120% | 120% | 120% |
+
+The shares are medians taken separately, so they need not add up to 100%. The delay is
+negative because the models follow the CGM, on which they are fitted, more closely than
+G_p.
+
+RMSE of EDMD minus RMSE of ARX + IOB/COB, mg/dL (patients behind the cell):
+
+| CGM at the origin | IOB tertile | d = 3 | 7 | 14 | 21 |
+|---|---|---|---|---|---|
+| below 70 | low | +1.16 (13) | +1.43 (13) | +0.54 (13) | +1.34 (13) |
+| | middle | +0.20 (17) | +1.51 (17) | +0.94 (17) | +1.31 (17) |
+| | high | −3.56 (7) | −3.92 (7) | −4.90 (7) | −4.86 (7) |
+| 70–180 | low | +0.26 (30) | +0.07 (30) | +0.09 (30) | +0.02 (30) |
+| | middle | +0.14 (30) | +0.03 (30) | −0.04 (30) | +0.06 (30) |
+| | high | −0.27 (30) | −0.34 (30) | −0.36 (30) | −0.51 (30) |
+| 180–250 | low | +0.40 (18) | −0.98 (18) | −1.14 (18) | −0.62 (18) |
+| | middle | +0.70 (16) | −0.02 (16) | −0.37 (16) | −0.42 (16) |
+| | high | −0.05 (26) | −0.44 (26) | −0.55 (26) | −0.92 (26) |
+| above 250 | low | −0.93 (6) | −2.09 (6) | −3.17 (6) | −5.33 (6) |
+| | middle | +1.81 (2) | −0.09 (2) | −0.20 (2) | −0.63 (2) |
+| | high | −1.00 (11) | −2.13 (11) | −3.81 (11) | −3.46 (11) |
+
+The gain predicted in Stage 7, at high glucose and high IOB, is there at every d, but it
+is not the only one: EDMD gains as much at low glucose with high IOB.
+
+Physiological consistency, percentage of the 150 cases with the right sign (insulin /
+carbohydrates):
+
+| Model | d = 3 | 7 | 14 | 21 |
+|---|---|---|---|---|
+| ARX | 69 / 97 | 81 / 99 | 87 / 100 | 88 / 100 |
+| ARX + IOB/COB | 79 / 98 | 86 / 99 | 91 / 100 | 92 / 100 |
+| EDMD | 78 / 97 | 85 / 99 | 89 / 100 | 91 / 100 |
+| DMDc | 75 / 96 | 79 / 99 | 80 / 99 | 79 / 99 |
 
 ## Protocol amendments
 
@@ -1306,3 +1357,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-23 | Freeze and opening. `protocol-freeze` was set on commit `90af9c1` and the DPP lockbox was opened once, for the 150 official files, right after. The evaluation ran to the end without a crash, a bug fix or a rerun. The tag was local at the opening: it had not been pushed, so its date is not publicly verifiable. |
 | 2026-12-23 | After the opening: the quiet-origin analysis implemented in `scripts/quiet_origins.py`, exactly as defined in Stage 7 before the opening, with tests in `tests/test_quiet_origins.py`. It was run on seed 0 first, then on the official predictions; nothing was changed in between. The primary results were already known when it was written. It also prints the mean RMSE over the quiet origins, which Stage 7 does not ask for; this is descriptive and has no test. |
 | 2026-12-23 | After the opening: the section "Official results" and the status note at the top added. No definition, test, margin, grid or model was changed after the freeze, and nothing was refitted. |
+| 2026-12-24 | After the opening: the descriptive analyses implemented in `glukoop/descriptive.py` and `scripts/describe.py`, as defined in Stage 7 before the opening, rehearsed on seed 0 and then run on the official predictions; their results added to "Official results". No test was run on them. `protocol-freeze` was pushed on this day. |
