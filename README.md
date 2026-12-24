@@ -17,7 +17,8 @@ The full study design (pre-registered decisions, statistics, phases) is in
 
 **Not within 21 days, in this simulator.** At 60 minutes, EDMD and the best linear
 model (ARX with insulin and carbohydrates on board) are equivalent within 5%, for the
-typical patient, with 3, 7, 14 and 21 days of training data. A few patients gain more.
+typical patient, with 3, 7, 14 and 21 days of training data. With 21 days, a typical gain
+above about 1.6% is ruled out. A few patients gain more.
 
 | Days | EDMD against ARX + IOB/COB (negative: EDMD better) | 95% interval |
 |---|---|---|
@@ -26,9 +27,11 @@ typical patient, with 3, 7, 14 and 21 days of training data. A few patients gain
 | 14 | -0.6% | [-1.5; 0.0] |
 | 21 | -0.6% | [-1.6; 0.0] |
 
-Secondary: from 7 days on, EDMD is better by about 1.5% at 30 minutes, and by about 2%
-at 60 minutes when no meal, rescue or bolus comes in the predicted hour. The study uses
-virtual patients only.
+Secondary: from 14 days on, EDMD is better by about 1.5% at 30 minutes, and by about 2%
+at 60 minutes when no meal, rescue or bolus comes in the predicted hour; at 7 days both
+are borderline. The second analysis was fixed before the test data were opened, but after
+the same comparison had been seen on the development data. The study uses virtual patients
+only.
 
 ## Status
 
@@ -95,7 +98,9 @@ tests/
   test_patients.py, test_simulate.py, test_runner.py, test_splits.py,
   test_filters.py, test_data.py, test_time_constants.py, test_predictor_inputs.py,
   test_predictors.py, test_edmd.py, test_dmdc.py, test_tuning.py,
-  test_evaluation.py, test_stats.py, test_quiet_origins.py, test_descriptive.py
+  test_evaluation.py, test_stats.py, test_quiet_origins.py, test_descriptive.py,
+  test_diagnostics.py
+  test_second_implementation.py  the statistics and the tuning, written a second time
   koopman_data.py      synthetic data shared by test_edmd.py and test_dmdc.py (no tests)
 scripts/
   check_runs.py        checks the 180 simulation files of the primary grid
@@ -110,6 +115,9 @@ scripts/
   quiet_origins.py     Stage 7: the comparison when no input follows
   describe.py          Stage 7: the descriptive analyses
   describe_figures.py  Stage 7: their figures
+  diagnostics.py       Stage 7: diagnostics of the fitted models; why the gain fades
+  mutation_check.py    plants mistakes in a copy of the code; the tests must catch them
+  skew_check.py        error rates of the tests when the differences are skewed
 docs/
   simglucose_parameters.md   meaning, unit and role of every patient parameter
   simglucose_audit.md        audit of the simulator, with figures
@@ -317,6 +325,7 @@ PYTHONPATH=. python scripts/analyze.py
 PYTHONPATH=. python scripts/quiet_origins.py
 PYTHONPATH=. python scripts/describe.py
 PYTHONPATH=. python scripts/describe_figures.py   # writes docs/figures/
+PYTHONPATH=. python scripts/diagnostics.py
 ```
 
 `pytest` also needs the project root as the working directory.

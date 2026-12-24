@@ -2,7 +2,8 @@
 
 > **Status, 2026-12-23: frozen and run.** The text of this protocol was frozen by the
 > tag `protocol-freeze` and the DPP lockbox has been opened, once. Everything except
-> this note, the section "Official results" and the last four rows of the amendments
+> this note, the section "Official results" and the last rows of the amendments, those from
+> "Freeze and opening" on,
 > is the frozen text, unchanged. The interpretation is in `CONCLUSIONS.md`.
 
 The Koopman operator is an important tool for nonlinear systems: it represents
@@ -1358,3 +1359,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-23 | After the opening: the quiet-origin analysis implemented in `scripts/quiet_origins.py`, exactly as defined in Stage 7 before the opening, with tests in `tests/test_quiet_origins.py`. It was run on seed 0 first, then on the official predictions; nothing was changed in between. The primary results were already known when it was written. It also prints the mean RMSE over the quiet origins, which Stage 7 does not ask for; this is descriptive and has no test. |
 | 2026-12-23 | After the opening: the section "Official results" and the status note at the top added. No definition, test, margin, grid or model was changed after the freeze, and nothing was refitted. |
 | 2026-12-24 | After the opening: the descriptive analyses implemented in `glukoop/descriptive.py` and `scripts/describe.py`, as defined in Stage 7 before the opening, rehearsed on seed 0 and then run on the official predictions; their results added to "Official results". No test was run on them. `protocol-freeze` was pushed on this day. |
+| 2026-12-24 | After the opening, following an external review. (1) The diagnostics that Stages 1 and 4 promise for every fitted model, and that were missing from the results, are computed by `scripts/diagnostics.py` from the saved models; the rank is given as the number of singular data matrices. (2) **Post hoc**, to explain why the gain of EDMD shrinks from 30 to 120 minutes: δ at 30, 60 and 120 minutes over the origins with no input before the target, and the share of the variance of each product missed after 1, 6, 12 and 24 steps, by the propagated product and by the product rebuilt from the propagated signals. Defined and rehearsed on seed 0, written here before being run on the official predictions; no test is run. (3) A clarification of Stage 4: the statement that EDMD can never have a higher penalized loss holds for the one-step training loss only, not for the 12-step error that is scored. |
