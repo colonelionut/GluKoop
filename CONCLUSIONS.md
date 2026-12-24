@@ -1,193 +1,285 @@
-# Conclusions so far
+GluKoop: conclusions
 
-State on 2026-12-23, before `protocol-freeze`. The definitions are in
-[`PROTOCOL.md`](PROTOCOL.md); this file only collects results. If the two
-disagree, the protocol is right.
+State on 2026-12-23, after the official evaluation. The definitions are in PROTOCOL.md; if the two disagree, the protocol is right. This file can be read on its own.
 
-## In short
+In short
 
-- **The research question has no answer yet.** Nobody knows whether, or from how
-  many days, structured EDMD beats ARX + IOB/COB. The lockbox is closed, no model
-  has read replicates 1–5. The contrast on seed 0 was opened once, by the assistant
-  that reviewed the code (see the amendments in the protocol).
-- **The pipeline is ready.** It runs end to end on seed 0, an independent analysis
-  gives the same results. On synthetic patients it reports no gain where there is
-  none, and finds one where it exists and meals do not hide it.
-- **One finding affects how the result must be read.** At 60 minutes, much of the
-  error comes from meals that start after the prediction is made. No model knows
-  them, and they can hide a real advantage of EDMD (section 4).
-- **The last three decisions** before the freeze are taken (section 7).
+Question. For predicting glucose 60 minutes ahead in type 1 diabetes, from how many days of one patient's data does a structured Koopman model (EDMD) beat the best linear model given the same information?
 
-## 1. The data (Stages 1–3)
+Answer. Not within 21 days, in this simulator. At 3, 7, 14 and 21 days, EDMD and the linear model (ARX with insulin and carbohydrates on board) are equivalent within 5% for the typical patient. Estimated differences are between −0.6% and +0.3%. A few patients gain more: from 7 days on, 3 or 4 of the 30 gain over 5%, and none loses that much.
 
-180 simulations: 30 virtual patients (UVA/Padova S2008) × 6 replicates × 29 days.
-Details: [`docs/primary_simulation.md`](docs/primary_simulation.md),
-[`docs/simglucose_audit.md`](docs/simglucose_audit.md),
-[`docs/time_constants.md`](docs/time_constants.md).
+Where EDMD does better. All of these are secondary results:
 
-| Quantity | Result |
-|---|---|
-| Files with problems | 0 of 180 |
-| Time in 70–180 mg/dL, per file (min / median / max) | 39.4 / 87.1 / 99.8% |
-| Time below 70 mg/dL, per file (min / median / max) | 0.0 / 1.7 / 7.0% |
-| τ of IOB (each of two stages) and of COB | 65.1 and 110.2 min |
+Hours with no new input: when no meal, rescue or bolus comes in the predicted hour, EDMD is better by about 2% from 7 days on. Whether the gain reaches 5% is unclear. These are about 80% of all prediction times. Exploratory: almost all of this gain comes from the child patients (section 4.5).
+At 30 minutes: better by about 1.5% from 7 days on, and by less than 5%.
+Against weaker baselines at 60 minutes: better than plain ARX (5–7%), DMDc (about 2%) and persistence (about 40%).
 
-- **Without hypoglycemia treatment the simulator is not usable.** Glucose reached
-  0 mg/dL in child#008. The 15-15 rule fixes this: over the same 3 days, the lowest
-  value of any patient is 40.9 mg/dL. In the full 29-day runs there is still one
-  excursion, child#008 in replicate 2, down to 0.1 mg/dL for 8 steps.
-- **child#008 is extreme:** plasma glucose peaks at 671–772 mg/dL, above the
-  sensor's ceiling of 600. It is kept in the analysis.
-- **IOB needs two stages.** One filter explains a mean 50% of the variance of the
-  insulin action, two in cascade 94%.
-- **Insulin and carbohydrates are almost collinear.** The correlation between a meal
-  and the insulin one step later has a median of 0.97 (range 0.82–1.00). It is exact
-  for adolescent#006 and adult#007 at d = 3. Predictions are not harmed, but the
-  separate effects of insulin and carbohydrates are poorly identified.
+Reading. The results fit this picture: the quadratic terms capture something real, but much of the 60-minute error comes from meals and insulin that no model knows in advance, and this covers the gain. This is an interpretation, not a proven cause.
 
-## 2. The models and the tuning on seed 0 (Stages 4–5)
+All patients are virtual. Nothing here shows what happens on real patients.
 
-- **The linear models make sense.** With one fixed setting, not a selection
-  (p = q = 12, λ = 1), ARX and ARX + IOB/COB both beat persistence at 60 minutes
-  against CGM in 29 of 30 patients, at every d.
-- **Numerically stable.** No prediction was non-finite. ρ_M exceeds 1 in 31 of
-  4320 EDMD fits, all with λ ≤ 10⁻².
-- **Tuning: 480 cases, no failures.** How often each value was chosen, out of 120
-  per model:
+1. Study design
+Item	Choice
+Patients	30 virtual patients, UVA/Padova S2008 (simglucose): 10 adolescents, 10 adults, 10 children
+Data	5 official replicates per patient, 29 days each, one sample every 5 min; replicate 0 for development only
+Therapy	constant basal insulin, meal boluses, 15-15 treatment of hypoglycemia
+Training lengths d	3, 7, 14, 21 days, all ending on day 21
+Embargo / test	day 22 unused; days 23–29 are the test, 1992 prediction times per file
+Models see	CGM (with sensor noise), insulin, announced carbohydrates, up to the present
+Models do not see	future meals, boluses and rescues: they assume none
+Scored against	true plasma glucose G_p, at 60 minutes
+Primary comparison	EDMD against ARX + IOB/COB
+Statistical unit	the patient (n = 30); RMSE averaged over the 5 replicates first
 
-| Model | p = 3 / 6 / 12 | q = 6 / 12 / 24 | Regularization, weakest to strongest |
-|---|---|---|---|
-| ARX | 37 / 21 / 62 | 5 / 28 / 87 | λ = 10⁻⁴: 63, 10⁻²: 47, 1: 10, 10²: 0 |
-| ARX + IOB/COB | 51 / 15 / 54 | 17 / 19 / 84 | λ = 10⁻⁴: 59, 10⁻²: 51, 1: 10, 10²: 0 |
-| EDMD | 49 / 20 / 51 | 19 / 16 / 85 | λ = 10⁻⁴: 59, 10⁻²: 52, 1: 9, 10²: 0 |
-| DMDc | 42 / 31 / 47 | 24 / 27 / 69 | rank 100%: 71, 75%: 24, 50%: 21, 25%: 4 |
+Effect. For each patient, δ = (RMSE of EDMD − RMSE of the baseline) / RMSE of the baseline. Negative δ: EDMD is better. The tables give the Hodges–Lehmann estimate (pseudomedian over patients) and its exact 95% interval.
 
-Two edges of the grid are chosen often: q = 24 in 58–73% of the cases and
-λ = 10⁻⁴ in 49–53%. The best values may lie outside the grid. This holds about
-equally for EDMD and ARX + IOB/COB, so it does not obviously favor either one.
+Tests, each family Holm-corrected over the four values of d:
 
-## 3. Checks of the pipeline (Stages 6–7)
+better by at least 5%: one-sided signed-rank test, α = 0.025;
+better by any amount: two-sided signed-rank test, α = 0.05;
+equivalent within ±5%: two one-sided tests (TOST), α = 0.05.
 
-| Check | Result |
-|---|---|
-| Test suite, `ruff` | 891 passed, clean |
-| Errors planted in the Stage 6–7 code | 42 of 42 caught (38 at first; tests were added for the other 4) |
-| Statistics rewritten independently: 8 comparisons × 4 d | same categories; δ, p and intervals differ by less than 10⁻¹⁵ |
-| Rehearsal on seed 0 | 30 files, 1992 origins each, no failed model, 33 s |
-| Second rehearsal | identical bit for bit |
-| Choices compared with the separate tuning script | 480 of 480 identical |
-| Permutation test on seed 0 | pass: RMSE × 1.34 at least, × 2.06 median |
-| Null test and positive control | pass; the first version of the positive control failed (section 4) |
+d_clin and d_stat are the smallest d from which EDMD is better by at least 5%, or by any amount, there and at every larger d. The intervals are not Holm-adjusted; the tests decide. The 5% margin was chosen in advance; it is not an established clinical threshold.
 
-The official run has five times the files, so it should take about 3 minutes.
+What was fixed in advance. The question, endpoint, margin and tests were frozen before any model existed. The models, grids and all analyses in sections 3–5 were frozen by the tag protocol-freeze before the test days were opened. Two gaps in the first freeze, the level of the equivalence tests and the treatment of failed models, were filled in between and logged; no model failed. The test days were opened once.
 
-**False positives of the tests.** Simulated with 1500 studies per row, 30 patients,
-four values of d. Each number is the chance of at least one wrong claim:
+2. The models
+Model	Idea
+Persistence	glucose stays at its last CGM value
+ARX	linear in past glucose, insulin and carbohydrates; ridge regression
+ARX + IOB/COB	the same, plus insulin and carbohydrates on board
+Structured EDMD	the same inputs as ARX + IOB/COB, plus the six quadratic products of (g, IOB, COB)
+DMDc	the linear state of ARX + IOB/COB, fitted by a truncated SVD
+EDMD contains ARX + IOB/COB as a special case. The comparison therefore isolates the value of the quadratic terms.
+Why these products: insulin action depends on glucose × active insulin, the nonlinearity of the classic minimal model.
+Structure: lag shifts and the IOB/COB filters are known exactly and are written into A and B. Only the glucose row and the six quadratic rows are learned.
+Prediction is linear in the lifted state, z₊ = Az + Bu, for 24 steps, without recomputing the products from the predicted glucose. This keeps the model usable in linear MPC, but may cost accuracy.
+IOB is two filters in cascade, τ = 65.1 min each; COB is one, τ = 110.2 min.
+Tuning per patient, replicate and d, on the last training day, 36 configurations per model: p ∈ {3, 6, 12} glucose lags, q ∈ {6, 12, 24} input lags, four regularization values.
+3. Official primary result
 
-| Distribution of δ | EDMD "superior" | EDMD "worse" | "Better by at least 5%" (limit 2.5%) | "Equivalent" (limit 5%) |
-|---|---|---|---|---|
-| Symmetric | 2.2% | 2.3% | 2.2% | 3.6% |
-| Strongly skewed | 3.6% | 1.5% | **3.6%** | **6.3%** |
+EDMD against ARX + IOB/COB, 60 minutes, G_p, all prediction times:
 
-The first two columns share one limit of 5%. The signed-rank test assumes that δ is
-symmetric; if it is strongly skewed across patients, the error rates go slightly
-above their limits. The simulation error is about 0.4–0.6 percentage points.
+d	δ	95% interval	p, ≥ 5% better	p, any difference	p, equivalence	Category
+3	+0.3%	[−0.7; +1.3]	1	0.76	1.6 × 10⁻⁵	equivalent within 5%
+7	−0.3%	[−1.4; +0.5]	1	0.76	3.5 × 10⁻⁴	equivalent within 5%
+14	−0.6%	[−1.5; 0.0]	1	0.21	3.5 × 10⁻⁴	equivalent within 5%
+21	−0.6%	[−1.6; 0.0]	1	0.21	3.5 × 10⁻⁴	equivalent within 5%
 
-## 4. The main finding: future meals can hide a gain
+d_clin: none. d_stat: none. By the protocol, equivalence at d = 21 means that linear predictors are sufficient for this task. This is a positive finding of equivalence, not a failure to find a difference.
 
-Two synthetic systems with 30 patients each, through the code of the real
-evaluation. One is linear, so EDMD has nothing to gain. In the other, insulin acts
-in proportion to glucose, which is the nonlinearity EDMD is built for. **These are
-synthetic data, not a result about the virtual patients of the study.**
+Mean RMSE at 60 minutes against G_p, mg/dL:
 
-"Quiet" origins are those with no meal and no bolus in the scored hour, apart from
-the input known at the origin. δ at 60 minutes, negative when EDMD is better:
+Model	d = 3	7	14	21
+Persistence	45.11	45.11	45.11	45.11
+ARX	28.65	28.22	28.11	27.94
+ARX + IOB/COB	27.14	26.72	26.56	26.53
+EDMD	27.12	26.34	26.11	26.04
+DMDc	27.72	26.89	26.83	26.70
+Equivalence is about the typical patient, not about each one. The tests concern the center of the 30 differences:
+Patients of 30	d = 3	7	14	21
+EDMD better by more than 5%	2	4	3	3
+within 5%	26	26	27	27
+EDMD worse by more than 5%	2	0	0	0
+It does not depend on the test. As a check made after the results, equivalence was tested again on the mean (t-test) and with the sign test, neither of which is the planned test:
+	d = 3	7	14	21
+Mean δ	−0.1%	−1.6%	−2.0%	−2.0%
+p, t-test on the mean	2.0 × 10⁻⁷	6.9 × 10⁻⁴	0.0030	0.0033
+p, sign test	4.3 × 10⁻⁷	3.0 × 10⁻⁵	4.2 × 10⁻⁶	4.2 × 10⁻⁶
 
-| d | Linear, all | Linear, quiet | Nonlinear, all | Nonlinear, quiet |
-|---|---|---|---|---|
-| 3 | +0.006 [+0.001; +0.011] | +0.038 [+0.020; +0.057] | +0.014 [+0.007; +0.021] | −0.012 [−0.038; +0.011] |
-| 7 | +0.006 [+0.003; +0.009] | +0.013 [+0.006; +0.021] | +0.017 [+0.011; +0.021] | **−0.031 [−0.055; −0.008]** |
-| 14 | +0.004 [+0.003; +0.006] | +0.004 [−0.003; +0.011] | +0.016 [+0.012; +0.020] | **−0.024 [−0.042; −0.008]** |
-| 21 | +0.003 [+0.001; +0.004] | −0.000 [−0.006; +0.005] | +0.013 [+0.010; +0.017] | **−0.033 [−0.048; −0.018]** |
+These p-values are not Holm-adjusted; they stay below 0.01 when they are. The mean is further from 0 than the pseudomedian because of the few patients who gain most.
 
-1. **The positive control failed at first.** It asked EDMD to win over all origins,
-   and EDMD was 1.3% worse at d = 21.
-2. **That criterion could not be met.** On 12 of these patients, even the true
-   equations with the true parameters were 2.5% worse than ARX + IOB/COB over all
-   origins, because they too assume no future meals. Over the quiet origins they
-   were 6.5% better, and EDMD 1.9% better.
-3. **The control now uses the quiet origins,** and passes. It was redefined with
-   these numbers known. It shows that the pipeline can detect a gain; it is not
-   independent evidence for EDMD. The failure is recorded in the amendments.
+Most of the improvement is linear. At d = 21, going from persistence to ARX saves 17.2 mg/dL, adding IOB/COB 1.4, and adding the quadratic terms 0.5. ARX was not formally tested against ARX + IOB/COB.
+More data helps little after 7 days, for every model.
+No model failed in any of the 150 files.
+4. Official secondary results
+4.1 Hours with no new input ("quiet" times)
 
-**How large is this effect in the study's own data?** Seed 0, ARX + IOB/COB only,
-d = 21, 60 minutes, against G_p; here rescue carbohydrates also count as an input:
+A prediction time is quiet if no meal, no rescue and no bolus comes in the following 5–55 minutes. The input of the present step is known to the models and is allowed. The models and predictions are those of section 3; only the scored times differ.
 
-| Over the 30 patients | Median | Range |
-|---|---|---|
-| Share of origins that are quiet | 80% | 69–86% |
-| Share of the squared error on quiet origins | 38% | 13–74% |
-| RMSE, all origins (mg/dL) | 22.7 | 10.2–82.7 |
-| RMSE, quiet origins | 15.4 | 8.4–47.2 |
-| RMSE, the other origins | 36.1 | 12.6–141.3 |
+d	δ	95% interval	p, ≥ 5% better	p, any difference	p, equivalence	Category
+3	−0.2%	[−2.8; +2.2]	1	0.86	0.007	equivalent within 5%
+7	−2.4%	[−5.0; −0.3]	1	0.05	0.075	better, size unclear
+14	−2.2%	[−5.7; −0.8]	1	0.015	0.096	better, size unclear
+21	−2.3%	[−5.8; −0.8]	1	0.0035	0.096	better, size unclear
 
-If EDMD gained only on quiet origins, its RMSE there would have to fall by a median
-of **14%** (7–50% across patients) to reach the 5% margin overall. Whether it gains
-on the other origins too is unknown.
+d_clin: none. d_stat: 7.
 
-## 5. How to read the official result
+Over the quiet times	d = 3	7	14	21
+Mean RMSE, EDMD (mg/dL)	17.97	16.80	16.45	16.42
+Mean RMSE, ARX + IOB/COB	18.11	17.55	17.28	17.28
+Share of EDMD's squared error, median	40.6%	37.7%	36.8%	36.7%
+Quiet times are the majority: a median of 1594 of 1992 per file (1349–1738). Yet they hold only about 37–41% of the squared error. The other 20% of times hold the rest.
+The evidence is weakest at d = 7, where p is 0.05 after rounding, just under the limit.
+The mean gains more than the typical patient. At d = 21 the mean RMSE falls by 5.0%, but δ is −2.3%, because the gain is concentrated in some patients (section 4.5).
+It is not a rule for using the model. Whether the next hour is quiet is not known when the prediction is made. Rescues also depend on glucose itself, so leaving those hours out selects partly on the outcome, for both models alike.
+4.2 Other horizons and other ground truths
 
-| Result | What it will mean |
-|---|---|
-| d_clin exists | EDMD is better by at least 5% from d_clin days on |
-| Better, by less than 5% | A real gain, too small to matter by our margin |
-| Equivalent at d = 21 | Linear models are sufficient for this task, **with future meals unknown** |
-| Worse at small d, equivalent at large d | The extra terms cost data |
-| Inconclusive | The data cannot decide |
+EDMD against ARX + IOB/COB:
 
-"Equivalent" or "inconclusive" would therefore not show that EDMD fails to capture
-the nonlinearity: it may capture it where unknown meals do not dominate the error.
-"Better" would hold for this simulator, not automatically for real patients.
+Comparison	d = 3	7	14	21	d_stat
+30 min, G_p	−0.3% (equivalent)	−1.3%	−1.6%	−1.4%	7
+120 min, G_p	+0.3%	−0.3%	−0.5%	−0.1%	none
+60 min, CGM	+0.7%	−0.2%	−0.5%	−0.4%	none
+60 min, interstitial glucose	+0.5%	−0.6%	−1.0%	−1.0%	none
+At 30 minutes the category from 7 days on is "better, but by less than 5%", with p = 0.037, 0.00046 and 0.00028. At d = 3, p = 0.57.
+All the other rows are "equivalent within 5%" at every d.
+4.3 Other baselines, 60 minutes, G_p
+EDMD against	d = 3	7	14	21	Category at every d
+ARX	−4.8%	−5.6%	−6.6%	−6.4%	better, size unclear
+DMDc	−2.1%	−1.8%	−2.1%	−2.2%	better, but by less than 5%
+Persistence	−38.5%	−40.5%	−41.4%	−41.6%	better by at least 5%
 
-## 6. Limits of these conclusions
+The gain over plain ARX must not be credited to Koopman. EDMD also has IOB and COB, which plain ARX lacks. Once ARX has them too, the gain at 60 minutes all but disappears (section 3).
 
-- Everything above comes from synthetic patients or from the simulator output,
-  almost all of it from seed 0. None of it is an official result.
-- The synthetic systems are simpler than S2008: they have no sensor noise and no
-  delay between plasma and sensor. Their effect sizes do not transfer to the study.
-- Data and truth come from the same simulator, so EDMD may recover part of its
-  structure (the "inverse crime" of the protocol's Limitations).
-- The descriptive analyses (calibration, Bland–Altman, time lag, error map, impulse
-  response) are defined in the protocol but not implemented. They read only saved
-  files, so they can be written after the opening.
-- `docs/primary_simulation.md` says that the check of the impulse-response signs is
-  deferred to SCSS. That is out of date: the protocol has it in the DPP.
+4.4 How much weight the secondary results carry
 
-## 7. Decided before the freeze
+There are eight secondary comparisons. Holm corrects within each one, over d, but not across them. As a rough check, made after seeing the results, multiplying the p-values by 8 leaves these below 0.05:
 
-1. **The quiet origins are a secondary analysis.** Same comparison, 60 minutes,
-   G_p; the primary analysis and the 5% margin stay as they are. It
-   separates "no gain" from "a gain hidden by meals". Defined in the protocol; the
-   code is still to be written.
-2. **The effect of a skewed δ** is in the protocol's Limitations.
-3. **The grids are kept,** although q = 24 and λ = 10⁻⁴ are chosen often.
+quiet times: d = 21 (0.028), but not 14 (0.12) or 7;
+30 minutes: d = 14 and 21, but not 7 (0.30);
+against ARX and persistence: every d; against DMDc: none.
+4.5 Exploratory: the gain comes from the children
 
-Then:
+Post hoc. The patients were split by age group after the results were known. The protocol does not define this comparison and it has no test. It suggests a hypothesis; it does not confirm one.
 
-- Reread the definitions added to the protocol on 2026-12-23: failed models,
-  Bland–Altman, time lag, error map, impulse response.
-- Commit everything. Any untracked file, such as `glukoop_stage3.txt`, blocks the
-  opening. Change nothing, this file included, between the tag and the run.
-- Keep `data/evaluation/rehearsal/DO_NOT_OPEN.json` closed until the tag exists.
-- After the tag, `scripts/evaluate.py` without `--rehearsal` is the official run and
-  opens the lockbox, once. If it fails after the opening, use `--resume`.
+Median δ over the 10 patients of each group, and how many of the 10 have δ < 0:
 
-## Where the numbers come from
+Times	Group	d = 3	7	14	21
+Quiet	Children	−7.4% (9)	−7.9% (9)	−9.6% (9)	−10.6% (9)
+Quiet	Adolescents	+1.7% (3)	+0.9% (3)	−1.6% (6)	−1.0% (7)
+Quiet	Adults	+1.5% (3)	+0.7% (4)	−1.1% (7)	−0.9% (8)
+All	Children	−1.0% (8)	−1.6% (7)	−1.3% (7)	−2.2% (7)
+All	Adolescents	+1.3% (2)	+0.8% (4)	−0.3% (5)	−0.5% (5)
+All	Adults	+0.5% (3)	+0.3% (5)	−0.4% (6)	−0.4% (7)
 
-| Section | Source |
-|---|---|
-| 1 | the three files in `docs/`; the collinearity and the variance of the IOB cascade, `PROTOCOL.md` |
-| 2 | `scripts/sanity_4a.py`, `scripts/tune_seed0.py`, amendments in `PROTOCOL.md` |
-| 3 | `pytest`; `scripts/evaluate.py --rehearsal`; `scripts/analyze.py --rehearsal` |
-| 4, δ table | `scripts/harness_checks.py` |
-| 3, planted errors, independent statistics and false positives; 4, true equations and seed 0 table | one-off scripts, not in the repository |
+Each child, quiet times (δ in %):
+
+Child	d = 3	7	14	21
+#001	−3.7	−3.3	−8.1	−8.8
+#002	−0.4	−2.6	−1.8	−0.9
+#003	−11.4	+2.5	+6.4	+5.6
+#004	−13.0	−19.2	−20.1	−17.1
+#005	−24.3	−30.6	−31.6	−31.2
+#006	−3.7	−8.0	−6.1	−10.3
+#007	−11.8	−26.6	−29.6	−31.1
+#008	+10.9	−3.1	−0.2	−0.8
+#009	−9.9	−10.7	−13.3	−11.2
+#010	−4.8	−7.8	−11.1	−10.8
+It is not one extreme patient. At d = 21, seven of the ten children gain more than 5%. child#008, the extreme one (section 7), gains almost nothing. On replicate 0, leaving it out does not change the fall of the mean RMSE (4.9%).
+It is uneven. #005 and #007 gain about 30%, #002 and #008 about 1%, and #003 loses from 7 days on.
+Five meal scenarios, not new children. The same pattern appeared on replicate 0, but with the same 10 virtual children.
+
+The main alternative explanation is the meals. Every patient gets the same adult-sized meals, a 24 kg child as much as a 111 kg adult. The children's glucose is therefore the least stable:
+
+Group, median over files	Time in 70–180 mg/dL	Time below 70	Rescue steps
+Adults	96.2%	0.6%	22
+Adolescents	83.4%	1.2%	42.5
+Children	78.8%	3.9%	132
+
+A product such as glucose × insulin is nearly linear when glucose barely moves, and matters more when it swings. The gain may thus follow glucose variability, not age, and may come from meals that no real child would eat. Against this simple reading, the adolescents also vary more than the adults, yet gain about as little.
+
+5. Every situation at a glance
+Situation	Does EDMD win?	Size
+Best linear model, 60 min, all times (primary)	no, equivalent	−0.6% to +0.3%
+Best linear model, 60 min, quiet times	yes, from 7 days	about 2%; 5% not shown
+The same, children only (exploratory, post hoc)	9 of 10, at every d	median 7–11%
+Best linear model, 30 min	yes, from 7 days	about 1.5%
+Best linear model, 120 min	no, equivalent	−0.5% to +0.3%
+Best linear model, scored on CGM or interstitial glucose	no, equivalent	−1.0% to +0.7%
+Only 3 days of data	no, not against the best linear model	–
+Plain ARX, without IOB/COB	yes, at every d	5–7%
+DMDc	yes, at every d	about 2%
+Persistence	yes, at every d	about 40%
+6. Supporting evidence
+
+Development replicate. The same analyses on replicate 0, which is not part of the official data, gave the same categories for the two comparisons below:
+
+d	Primary, replicate 0	Primary, official	Quiet, replicate 0	Quiet, official
+3	+0.3%	+0.3%	−1.0%	−0.2%
+7	−1.0%	−0.3%	−3.5%	−2.4%
+14	−0.7%	−0.6%	−3.0%	−2.2%
+21	−0.5%	−0.6%	−3.0%	−2.3%
+
+Same patients, so this is not an independent sample of patients.
+
+Synthetic systems with a known answer (30 synthetic patients each, δ at 60 min):
+
+d	Linear, all	Linear, quiet	Nonlinear, all	Nonlinear, quiet
+3	+0.6%	+3.8%	+1.4%	−1.2%
+7	+0.6%	+1.3%	+1.7%	−3.1%
+14	+0.4%	+0.4%	+1.6%	−2.4%
+21	+0.3%	0.0%	+1.3%	−3.3%
+When the true system is linear, EDMD never wins. When insulin acts in proportion to glucose, it wins only in quiet times.
+Even the true equations lose over all times. On 12 of these patients they were 2.5% worse than ARX + IOB/COB over all times, and 6.5% better over quiet ones: they too assume no future meals.
+The quiet criterion came from here. The first version of this check asked EDMD to win over all times and failed. It was redefined with these numbers known, so it shows that the pipeline can detect a gain; it is not independent evidence for EDMD.
+
+Checks of the code:
+
+Check	Result
+Automated tests	891 passed before the freeze; 6 more for the quiet-time script
+Errors planted in the evaluation code	42 of 42 caught, then 29 of 29 in a separate review
+Tuning and statistics written a second time	same primary results on replicate 0, to 10⁻¹³
+Predictions shuffled among times (replicate 0)	RMSE rises at least 1.34 times, median 2.06
+Null test on the linear system	passes: no false win
+
+The review found one fault, corrected before the freeze: DMDc could depend on rounding errors when singular values were equal. EDMD and ARX were not affected.
+
+7. The data and the tuning
+Quantity, over 180 simulations	Result
+Files with problems	0
+Time in 70–180 mg/dL, per file (min / median / max)	39.4 / 87.1 / 99.8%
+Time below 70 mg/dL, per file (min / median / max)	0.0 / 1.7 / 7.0%
+child#008 is extreme: plasma glucose peaks at 671–772 mg/dL, above the sensor's ceiling of 600, and in replicate 2 falls to 0.1 mg/dL for 8 steps. It is kept; the analysis is rank-based.
+IOB needs two stages. One filter explains on average 50% of the variance of the simulator's insulin action, two in cascade 94%.
+Insulin and carbohydrates are almost collinear, because each bolus follows a meal: median correlation 0.97 (0.82–1.00). Their separate effects are poorly identified.
+Two edges of the grid are chosen often on replicate 0: q = 24 (2 hours of inputs) in 58–73% of cases and λ = 10⁻⁴ in 49–53%, at similar rates for EDMD and ARX + IOB/COB. Better values may lie outside the grid. It was kept as planned.
+8. Limits
+Same simulator for data and truth. EDMD's products resemble the simulator's own equations, so it may do better here than on real data ("inverse crime").
+One simulator, one therapy, 30 virtual patients. S2008 has no counterregulation, exercise, illness, stress or day-to-day change of insulin sensitivity.
+IOB/COB time constants come from the simulator's internal states, which no real device measures. All models that use them share them.
+Carbohydrates are announced exactly. Real estimates are wrong, and some meals are never announced.
+One dictionary. The result is about six quadratic products propagated linearly, not about Koopman methods in general.
+Skewed δ. The signed-rank test assumes symmetry over patients. In a simulation with strong skew, the false-claim rate rose to 3.6% for "better by at least 5%" (limit 2.5%) and to 6.3% for equivalence (limit 5%). The equivalence p-values here are far below the limit, and two other tests agree, the sign test without that assumption (section 3).
+The development contrast was opened early. The replicate-0 comparison was meant to stay closed until the freeze. The AI assistant (Claude) that reviewed the code opened it first, to check it against a second implementation. No decision about the primary analysis changed after that. The text defining the quiet-time analysis was written after it, though the analysis had been proposed before. See the protocol's amendments.
+The freeze is not publicly timestamped. protocol-freeze (commit 90af9c1) was a local tag when the test days were opened.
+Adult-sized meals for children. They make the children's glucose swing more than is realistic, exactly where EDMD gains most (section 4.5).
+RMSE is not safety. Hypoglycemia, the dangerous case, was not analyzed separately.
+9. What can and cannot be claimed
+
+Supported:
+
+In 30 virtual patients, structured EDMD and ARX with IOB/COB are equivalent within 5% at 60 minutes for the typical patient, with 3 to 21 days of data. When no meal or bolus follows, EDMD is better by about 2% from 7 days on.
+
+Not supported:
+
+"Koopman is better", without the condition;
+"Koopman is better by at least 5%" than the best linear model, in any situation that was tested;
+"Koopman is better for children": a post hoc observation on 10 virtual patients;
+"the two models are equally good for every patient";
+"Koopman does not work", or "the nonlinearity does not matter";
+"future meals cause the lost gain": consistent with the data, but not isolated;
+anything about real patients.
+10. Could EDMD do better on real data?
+
+Unknown, and this study cannot tell. There are reasons in both directions.
+
+For: real physiology has nonlinearities that S2008 lacks, and the gain appears where the unknown inputs are absent. A system that is told about coming meals might recover some of it.
+
+Against: real data have missing samples, wrong carbohydrate counts, unannounced meals, exercise and changing insulin sensitivity. That adds error no model can predict, which is what seems to hide the gain here. The advantage of a dictionary similar to the simulator's equations would also be lost.
+
+What a fair test would need: the same strong baseline (ARX with IOB/COB), the same information for both models, a protocol fixed in advance, IOB/COB constants from published values, and patients never used in development.
+
+11. Still to do
+Descriptive analyses defined in the protocol: distribution of δ, calibration, Bland–Altman, time lag, error by glucose and IOB, impulse response.
+Proposed for later, with the hypotheses fixed first: children with meals scaled to their size; whether the gain grows with glucose variability at any age; a direct test of the difference between age groups. The generated patients of Stage 1b can show which parameters matter, but they are built from the same 10 originals per age group, so they cannot confirm the finding. That needs another simulator or real patients.
+Later (SCSS): predictions with known future inputs, prediction intervals, detection of hypoglycemia, a second simulator.
+Where the numbers come from
+Section	Source
+3, 4.2, 4.3	scripts/analyze.py, data/evaluation/official/results.json
+4.1	scripts/quiet_origins.py, data/evaluation/official/quiet_origins.json
+4.4	the p-values above, multiplied by 8
+4.5	the δ of each patient in the two JSON files above; group table from docs/primary_simulation.md
+6	the same scripts with --rehearsal; scripts/harness_checks.py; pytest
+7	the reports in docs/; scripts/tune_seed0.py; PROTOCOL.md
+6 (true equations, planted errors, second implementation), 8.6 (skew)	one-off scripts, not in the repository

@@ -1,5 +1,10 @@
 # GluKoop: study protocol
 
+> **Status, 2026-12-23: frozen and run.** The text of this protocol was frozen by the
+> tag `protocol-freeze` and the DPP lockbox has been opened, once. Everything except
+> this note, the section "Official results" and the last three rows of the amendments
+> is the frozen text, unchanged. The interpretation is in `CONCLUSIONS.md`.
+
 The Koopman operator is an important tool for nonlinear systems: it represents
 nonlinear dynamics through a linear, though infinite-dimensional, operator acting
 on functions of the state (observables). An important application is type 1
@@ -1163,6 +1168,112 @@ These rules apply to all the code; they are also the checklist for code review.
 4. **Pinned environment.** Package versions are pinned in `requirements.txt`, so
    that results are reproducible bit for bit in the same environment.
 
+## Official results
+
+*Added after the opening. This section reports; it defines nothing.*
+
+### Freeze and opening
+
+| Item | Value |
+|---|---|
+| `tier1-freeze` | commit `0ba4995` |
+| `tier1-freeze-v2` | commit `79578f0` |
+| `protocol-freeze` | commit `90af9c1` |
+| Opening of the DPP lockbox | 2026-12-23, once, recorded in `docs/lockbox_access.log` |
+| Evaluation | 150 files (30 patients × 5 replicates), 1992 test origins each, 2 min 38 s, no restart |
+| Failed models | 0 in the tuning, 0 at 60 minutes, for every model |
+
+Before the freeze: 891 tests passed; the null test, the positive control (second
+version) and the permutation test passed (RMSE × 1.34 at least, × 2.06 median); the
+full rehearsal on seed 0 passed.
+
+### Primary analysis
+
+EDMD against ARX + IOB/COB, RMSE at 60 minutes against G_p. δ is the Hodges–Lehmann
+estimate; negative means that EDMD is better. The p-values are Holm-adjusted over d.
+
+| d | δ | 95% interval | p clinical | p statistical | p equivalence | Category |
+|---|---|---|---|---|---|---|
+| 3 | +0.003 | [−0.007; +0.013] | 1 | 0.76 | 1.6 × 10⁻⁵ | equivalent within 5% |
+| 7 | −0.003 | [−0.014; +0.005] | 1 | 0.76 | 3.5 × 10⁻⁴ | equivalent within 5% |
+| 14 | −0.006 | [−0.015; +0.000] | 1 | 0.21 | 3.5 × 10⁻⁴ | equivalent within 5% |
+| 21 | −0.006 | [−0.016; +0.000] | 1 | 0.21 | 3.5 × 10⁻⁴ | equivalent within 5% |
+
+**d_clin does not exist and d_stat does not exist.** By the rules of Stage 5, the
+answer to the research question is "not within 21 days", and equivalence at d = 21
+means that **linear predictors are sufficient** for this task.
+
+Mean RMSE at 60 minutes against G_p, mg/dL:
+
+| Model | d = 3 | 7 | 14 | 21 |
+|---|---|---|---|---|
+| Persistence | 45.11 | 45.11 | 45.11 | 45.11 |
+| ARX | 28.65 | 28.22 | 28.11 | 27.94 |
+| ARX + IOB/COB | 27.14 | 26.72 | 26.56 | 26.53 |
+| EDMD | 27.12 | 26.34 | 26.11 | 26.04 |
+| DMDc | 27.72 | 26.89 | 26.83 | 26.70 |
+
+### Secondary comparisons
+
+None of them answers the research question. Each cell gives δ and its 95% interval;
+the category follows below the table.
+
+| EDMD against | d = 3 | 7 | 14 | 21 | d_clin | d_stat |
+|---|---|---|---|---|---|---|
+| ARX + IOB/COB, 30 min, G_p | −0.003 [−0.022; +0.009] | −0.013 [−0.027; −0.003] | −0.016 [−0.027; −0.008] | −0.014 [−0.027; −0.008] | none | 7 |
+| ARX + IOB/COB, 120 min, G_p | +0.003 [−0.006; +0.011] | −0.003 [−0.014; +0.007] | −0.005 [−0.016; +0.003] | −0.001 [−0.014; +0.005] | none | none |
+| ARX + IOB/COB, 60 min, CGM | +0.007 [−0.005; +0.019] | −0.002 [−0.014; +0.007] | −0.005 [−0.016; +0.002] | −0.004 [−0.016; +0.002] | none | none |
+| ARX + IOB/COB, 60 min, G_sc | +0.005 [−0.010; +0.022] | −0.006 [−0.022; +0.006] | −0.010 [−0.024; −0.001] | −0.010 [−0.027; −0.001] | none | none |
+| ARX, 60 min, G_p | −0.048 [−0.077; −0.028] | −0.056 [−0.083; −0.037] | −0.066 [−0.089; −0.048] | −0.064 [−0.086; −0.047] | none | 3 |
+| DMDc, 60 min, G_p | −0.021 [−0.048; −0.003] | −0.018 [−0.038; −0.003] | −0.021 [−0.055; −0.005] | −0.022 [−0.044; −0.005] | none | 3 |
+| Persistence, 60 min, G_p | −0.385 [−0.413; −0.355] | −0.405 [−0.431; −0.376] | −0.414 [−0.439; −0.385] | −0.416 [−0.441; −0.386] | 3 | 3 |
+
+Holm-adjusted p-values, in the order d = 3, 7, 14, 21:
+
+| EDMD against | p clinical | p statistical | p equivalence |
+|---|---|---|---|
+| ARX + IOB/COB, 30 min, G_p | 1; 1; 1; 1 | 0.57; 0.037; 0.00046; 0.00028 | 0.00027; 0.0024; 0.0024; 0.0024 |
+| ARX + IOB/COB, 120 min, G_p | 1; 1; 1; 1 | 1; 1; 0.88; 1 | 7.1e-08; 8.6e-07; 5e-05; 5e-05 |
+| ARX + IOB/COB, 60 min, CGM | 1; 1; 1; 1 | 0.64; 0.64; 0.63; 0.64 | 4e-06; 0.00047; 0.00047; 0.00047 |
+| ARX + IOB/COB, 60 min, G_sc | 1; 1; 1; 1 | 0.52; 0.52; 0.12; 0.12 | 5.4e-05; 0.0012; 0.0012; 0.0012 |
+| ARX, 60 min, G_p | 0.57; 0.52; 0.16; 0.16 | 1.8e-05; 6.1e-07; 6.1e-07; 1.4e-07 | 1; 1; 1; 1 |
+| DMDc, 60 min, G_p | 1; 1; 1; 1 | 0.033; 0.02; 0.019; 0.019 | 0.037; 0.012; 0.048; 0.037 |
+| Persistence, 60 min, G_p | 3.7e-09 at every d | 7.5e-09 at every d | 1; 1; 1; 1 |
+
+Categories: at 30 minutes, equivalent within 5% at d = 3 and better by less than 5%
+from d = 7; at 120 minutes and at 60 minutes against CGM and G_sc, equivalent within 5%
+at every d; against ARX, better with the size unclear at every d; against DMDc, better
+by less than 5% at every d; against persistence, better by at least 5% at every d.
+
+### Quiet origins
+
+EDMD against ARX + IOB/COB, 60 minutes, G_p, only origins with no input in the steps
+k + 1 … k + 11:
+
+| d | δ | 95% interval | p clinical | p statistical | p equivalence | Category |
+|---|---|---|---|---|---|---|
+| 3 | −0.002 | [−0.028; +0.022] | 1 | 0.86 | 0.007 | equivalent within 5% |
+| 7 | −0.024 | [−0.050; −0.003] | 1 | 0.05 | 0.075 | better, size of the gain unclear |
+| 14 | −0.022 | [−0.057; −0.008] | 1 | 0.015 | 0.096 | better, size of the gain unclear |
+| 21 | −0.023 | [−0.058; −0.008] | 1 | 0.0035 | 0.096 | better, size of the gain unclear |
+
+d_clin does not exist; **d_stat = 7**. At d = 7 the p-value is 0.05 after rounding and
+just below the limit before it.
+
+| Over the quiet origins | d = 3 | 7 | 14 | 21 |
+|---|---|---|---|---|
+| Mean RMSE, EDMD (mg/dL) | 17.97 | 16.80 | 16.45 | 16.42 |
+| Mean RMSE, ARX + IOB/COB | 18.11 | 17.55 | 17.28 | 17.28 |
+| Share of the squared error, EDMD, median | 40.6% | 37.7% | 36.8% | 36.7% |
+| Share of the squared error, ARX + IOB/COB, median | 39.2% | 37.5% | 38.0% | 38.0% |
+
+Quiet origins per file: median 1594 of 1992, range 1349–1738.
+
+### Not yet run
+
+The error decomposition, the descriptive analyses of the errors and the physiological
+consistency check of Stage 7. They read only saved files and are defined above.
+
 ## Protocol amendments
 
 Before the freeze, the protocol may change; every change is logged here. After the
@@ -1192,3 +1303,6 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-23 | Stage 4, DMDc: a truncation that falls among equal singular values keeps the whole group. Found by repeating the seed-0 tuning on a second machine: ARX, ARX + IOB/COB and EDMD agreed to 10⁻¹², but 81 of 4320 DMDc scores did not, and one of the 120 DMDc choices changed (adult#003, d = 14). With the rule, permuting the rows of Ω moves no score by more than 10⁻⁹; without it, 82 move, by up to 17%. DMDc enters only a secondary comparison; the models of the primary endpoint are unchanged. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
 | 2026-12-23 | The file with the seed-0 contrast (`DO_NOT_OPEN.json`) was opened before `protocol-freeze`, by the AI assistant (Claude) that reviewed the code, to check it against a second implementation; the review also recomputed the contrast. The primary results agreed to 10⁻¹³. The DMDc rule above was proposed after that. No decision about the primary endpoint, its tests, the margin, the grids or the dictionary was changed because of it. |
 | 2026-12-23 | Stage 7: the comparison over the quiet origins added as a secondary analysis, and the effect of a skewed δ added to Limitations. Both were proposed in `CONCLUSIONS.md` before the seed-0 contrast was opened; their text was written after that, by the assistant that had seen the contrast over all origins. EDMD and ARX + IOB/COB had not been compared over the quiet origins of any virtual patient. The grids are kept. The code of the quiet-origin analysis may be written after the opening, because it reads only saved files and is fully defined here. Operational (Tier 2), before `protocol-freeze`. Tier 1 unchanged. |
+| 2026-12-23 | Freeze and opening. `protocol-freeze` was set on commit `90af9c1` and the DPP lockbox was opened once, for the 150 official files, right after. The evaluation ran to the end without a crash, a bug fix or a rerun. The tag was local at the opening: it had not been pushed, so its date is not publicly verifiable. |
+| 2026-12-23 | After the opening: the quiet-origin analysis implemented in `scripts/quiet_origins.py`, exactly as defined in Stage 7 before the opening, with tests in `tests/test_quiet_origins.py`. It was run on seed 0 first, then on the official predictions; nothing was changed in between. The primary results were already known when it was written. It also prints the mean RMSE over the quiet origins, which Stage 7 does not ask for; this is descriptive and has no test. |
+| 2026-12-23 | After the opening: the section "Official results" and the status note at the top added. No definition, test, margin, grid or model was changed after the freeze, and nothing was refitted. |
