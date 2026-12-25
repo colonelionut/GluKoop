@@ -2,6 +2,20 @@
 
 **
 
+**The Koopman operator.** A *linear* operator that represents *nonlinear*,
+dynamical systems (such as glucose-insulin dynamic), that is infinite-dimensional,
+for which there is no overarching framework
+
+**Comparasion with other ML techniques.**
+
+**Tradeoffs.**
+
+**Why is works for GluKoop.**
+
+**Where it fails.**
+
+
+
 **Scope.** The goal of this research was to build a glucose predictor based on
 Koopman theory and to compare it with established predictors. Five predictors
 were evaluated:
@@ -13,14 +27,41 @@ were evaluated:
    predictor
 5. DMDc (Dynamic Mode Decomposition with Control)
 
+**Terms.** 
+- **ARX.** a linear model that predicts glucose from its own past 
+and from the inputs (insulin and carbohydrates)
+- **IOB, COB.** insulin / carbohydrates on board, i.e. what was already taken but has not fully acted yet
+- **EDMD.** a model that adds nonlinear terms (e.g. glucose x IOB) to the state and then learns a linear model on this larger state.
+- **RMSE/MARD.** root mean squared error, in mg/dL / mean absolute relative difference, in percent; Lower is better for both.
+- **DMDc.** data-driven method for learning low-order input-output dynamics from time-series data when external controls or inputs are present
+- **CGM.**  Continuous Glucose Monitoring 
+- **SVD.** Singular Value Decomposition (find simple explanation)
+- **Conditioning number.*** TODO
+
+
+
 **Research question.**
 
 > How much training data does a Koopman-based predictor need to outperform
 > personalized linear predictors, if it can outperform them at all?
 
+**Method.** what was done with the 30 patients (simulating, testing, etc.)
+
+**Why 21 days for training?**
+
+
+
 **Answer.** On the 30 virtual patients of simglucose, at our primary horizon of
 60 minutes, no amount of data between 3 and 21 days was enough: EDMD and
-ARX + IOB/COB are equivalent within a 5% margin.
+ARX + IOB/COB are equivalent within a 5% margin. Being equivalent within
+5% margin means that, for each patient, we calculate by how much larger or 
+smaller the error of EDMD is, relative to the eror of ARX + IOB/COB. Before 
+stage 5, it was estabilshed that differences smaller than 5% (or 1.3 mg/dL)
+are a convention *about average prediction errors, not a medical threshold*.
+The two models are called equivalent only if a statistical test shows that the 
+typical difference lies between -5% and +5%. At 21 days, the typical difference
+is -0.6%, with a 95% confidence interval from -1.6% to 0.0%, well inside the margin
+
 
 In secondary analyses, EDMD does have a small advantage from 7 days of data on:
 
@@ -29,6 +70,13 @@ In secondary analyses, EDMD does have a small advantage from 7 days of data on:
   hour.
 
 More can be seen in the first table in `README.md`.
+
+# Results
+Todo: RMSE table for all five models 
+
+## Error by glucose range
+
+
 
 ## Why the result matters
 
@@ -43,16 +91,24 @@ still interesting, for the following reasons:
   only the comparison with ARX + IOB/COB can reveal.
 - **The EDMD is deliberately simple.** It uses a small dictionary and no
   relifting. The result shows what a minimal nonlinearity brings, not the limit
-  of Koopman methods.
+  of Koopman methods (for more, see "Is a better model possible")
 
-# Limitations and next steps
+The evidence for these two gains is weakest at 7 days and strongest at 21. Full results in `CONCLUSIONS.md`
+
+# Limitations
 
 - **Simulated data.** The IOB/COB time constants were calibrated on the
   simulator, and the EDMD dictionary resembles its equations. The results still
   have to be checked on real patient data.
-- **A richer model.** A larger dictionary, relifting or a probabilistic layer
-  might increase the advantage of EDMD. This remains to be tested in more ad-
-  vanced stages of the research (SCSS and in the future)
+- **Patients are ideal.** Meals are counted exactly and hypoglycemia is always 
+  treated at once. Real life has much more noise. 
+- **Average error is not clinical safety.** RMSE weighs an error of 20 mg/dL the same at 75 as at  200 mg/dL. Equivalence within 5% is a statement about average error, so it does not show that the models are equally safe. The analysis by glucose range is only descriptive, and errors were not studied by time since the last meal
+
+# Mistakes made during the research
+
+
+
+# Exploratory work on real data
 
 ## Future proposals
 
@@ -90,6 +146,10 @@ better.
 2. **Personalization.** Adapting a shared operator to one person's own history, by
    ridge toward the population weights, helped returning subjects. This links
    directly to the project's question of how many days of data are needed.
+
+ 3.**A richer model.** A larger dictionary, relifting or a probabilistic layer
+  might increase the advantage of EDMD. This remains to be tested in more ad-
+  vanced stages of the research (SCSS and in the future)
 
 None of these is part of the primary analysis. Anything run after its result is
 known is reported as secondary. 
