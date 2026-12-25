@@ -226,47 +226,6 @@ test of it, and the primary analysis does not guarantee the same ordering on
 real data (see "Limitations" in the protocol).
 
 
-## Future proposals
-
-### Is a better model possible?
-
-Yes, but the evidence suggests a few percent, not a different league. The real-data
-results above (MetaboNet, 351 subjects) bound what each ingredient can bring:
-
-| Ingredient | Gain in RMSE at 30 / 60 / 120 min | Source |
-|---|---|---|
-| Real data instead of simulation, same 19-entry dictionary | -9.4% / -5.7% / -3.1% | PR #32 follow-up |
-| Richer dictionary (400 random Fourier features) over linear | -2.7% / -3.6% / -3.2% | PR #32 follow-up |
-| Extra inputs (6 h context, insulin, carbohydrates, time of day) | -0.4% / -0.6% / -0.9% | PR #32 follow-up |
-| Adaptation to the person (returning subjects) | about -2% to -4% | PR #32 follow-up |
-
-Three conclusions follow. The largest single gain was removing the
-simulator-to-real gap, not adding model capacity. Insulin and carbohydrate inputs
-add little over the glucose history in these data. And the trained forecasters
-(CITRAS-FM, Kron LSTM, Timestral) stay 2.2 / 4.3 / 6.4 MARD points ahead of the
-light Koopman model even on glucose alone, so some of the remaining headroom is in
-how the glucose history is used, not in the inputs. Whether a Koopman model can
-close that gap is open. Note that a squared-error fit favors RMSE over MARD; a
-refit weighting each target by 1/y^2, or fitting in log glucose, may serve MARD
-better.
-
-### Proposals
-
-1. **More realistic simulation.** The SCSS phase of the protocol adds real-life
-   variability (carbohydrate-counting errors, day-to-day insulin absorption,
-   realistic hypoglycemia treatment), noise at x0 and x2, and a replication on the
-   Hovorka model. Later phases add unannounced carbohydrates and food-dependent
-   absorption, and replication on two further simulators, so that a result is not an
-   artifact of one set of equations.
-  
-2. **Personalization.** Adapting a shared operator to one person's own history, by
-   ridge toward the population weights, helped returning subjects. This links
-   directly to the project's question of how many days of data are needed.
-
-None of these is part of the primary analysis. Anything run after its result is
-known is reported as secondary. 
-
-
 ## Running
 
 From the project root, with the environment activated:
