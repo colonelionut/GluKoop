@@ -12,7 +12,8 @@ patients from the UVA/Padova simulator (`simglucose`). It asks one question:
 The full study design (pre-registered decisions, statistics, phases) is in
 [`PROTOCOL.md`](PROTOCOL.md), the interpretation of the results in
 [`CONCLUSIONS.md`](CONCLUSIONS.md). This file covers installing and running the code.
-
+For the interpretation of the results, limitations and future work, see
+[OVERVIEW.md](OVERVIEW.md)
 ## Result
 
 **Not within 21 days, in this simulator.** At 60 minutes, EDMD and the best linear
