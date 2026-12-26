@@ -46,7 +46,7 @@ only.
 | 6 | Final evaluation: 150 official files, lockbox opened once on 2026-12-23 | done |
 | 7 | Primary and secondary comparisons, quiet-time analysis | done |
 | 7 | Descriptive analyses: calibration, Bland–Altman, time lag, error decomposition, state map, impulse signs | done |
-| 8 | Graphical interface | planned |
+| 8 | Graphical interface: replay of the forecasts, comparison of the models, study results | done |
 
 The first phase (DPP, 31 December 2026) covers the primary analysis on UVA/Padova;
 see "Scope and phases" in the protocol.
@@ -103,7 +103,14 @@ tests/
   test_diagnostics.py
   test_second_implementation.py  the statistics and the tuning, written a second time
   koopman_data.py      synthetic data shared by test_edmd.py and test_dmdc.py (no tests)
+app/                   Stage 8: the graphical interface (PyQt6 + matplotlib)
+  store.py             reads the saved signals, models and results; no Qt
+  theme.py             the looks: colors, fonts, equations
+  frame.py             the title bar and the edges of the window
+  charts.py            the charts
+  window.py            the window, its tabs and the replay
 scripts/
+  make_demo.py         Stage 8: copies a few official files to demo/
   check_runs.py        checks the 180 simulation files of the primary grid
   make_audit_figures.py  figures of the simulator audit
   split_lockbox.py     Stage 3: splits every file into training and lockbox parts
@@ -262,6 +269,25 @@ a summary; its fixed setting (p = q = 12, λ = 1) is not a selection:
 ```bash
 PYTHONPATH=. python scripts/sanity_4a.py
 ```
+
+### Graphical interface
+
+```bash
+python -m app
+```
+
+Choose a patient, a replicate, the training days, the horizon and a model, then up to
+two models to compare it with. "Play" replays the test days as a device would live
+them. The other tabs show the parameters for 3, 7, 14 and 21 days, the learned
+eigenvalues and the official results.
+
+The interface reads `data/evaluation/official/` if it exists, and `demo/` otherwise;
+another folder is given with `--root`. `--theme` chooses the look:
+`blackboard` (default), `monitor` or `paper`. The window draws its own title bar; with
+`--native-frame` the system draws it. The demo files (6 patients, 2 replicates) are
+copied from the official ones by `PYTHONPATH=. python scripts/make_demo.py`.
+
+On Ubuntu or WSL2, Qt also needs `sudo apt install libxcb-cursor0`.
 
 ### Evaluation and analysis
 

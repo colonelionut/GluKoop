@@ -1085,7 +1085,19 @@ the oracle ignores.
 
 ## Stage 8: Graphical interface
 
-*To be written.*
+A desktop application (PyQt6, matplotlib) that shows saved results and decides
+nothing. It fits no model, runs no test and changes no file.
+
+- **Input.** The signals, the final models and `results.json` of the official
+  evaluation, or a copy of a few of them (`demo/`). The forecasts are computed again
+  from the saved models; a test checks that they equal those of Stage 6.
+- **Forecast.** For a patient, a replicate, a training length d and up to three
+  models: the measured and the true glucose, the 2-hour forecast from a chosen moment,
+  meals, insulin and the error at one horizon. The replay moves that moment through the
+  test days. What happens later is hidden unless the user asks for it.
+- **Parameters and eigenvalues.** What the tuning chose and what the fit learned, for
+  every d. They describe one patient and one replicate, and the window says so.
+- **Study results.** The primary comparison and the mean errors, as in Stage 7.
 
 ## Limitations
 
@@ -1360,3 +1372,4 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-23 | After the opening: the section "Official results" and the status note at the top added. No definition, test, margin, grid or model was changed after the freeze, and nothing was refitted. |
 | 2026-12-24 | After the opening: the descriptive analyses implemented in `glukoop/descriptive.py` and `scripts/describe.py`, as defined in Stage 7 before the opening, rehearsed on seed 0 and then run on the official predictions; their results added to "Official results". No test was run on them. `protocol-freeze` was pushed on this day. |
 | 2026-12-24 | After the opening, following an external review. (1) The diagnostics that Stages 1 and 4 promise for every fitted model, and that were missing from the results, are computed by `scripts/diagnostics.py` from the saved models; the rank is given as the number of singular data matrices. (2) **Post hoc**, to explain why the gain of EDMD shrinks from 30 to 120 minutes: δ at 30, 60 and 120 minutes over the origins with no input before the target, and the share of the variance of each product missed after 1, 6, 12 and 24 steps, by the propagated product and by the product rebuilt from the propagated signals. Defined and rehearsed on seed 0, written here before being run on the official predictions; no test is run. (3) A clarification of Stage 4: the statement that EDMD can never have a higher penalized loss holds for the one-step training loss only, not for the 12-step error that is scored. |
+| 2026-12-25 | Stage 8 written, with the first version of the interface (`app/`). It only shows saved results: no analysis, model or number changes. |
