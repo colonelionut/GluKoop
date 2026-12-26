@@ -1338,6 +1338,45 @@ carbohydrates):
 | EDMD | 78 / 97 | 85 / 99 | 89 / 100 | 91 / 100 |
 | DMDc | 75 / 96 | 79 / 99 | 80 / 99 | 79 / 99 |
 
+### Diagnostics of the fitted models
+
+From `scripts/diagnostics.py`. Medians over the 150 models of each cell; the ranges are
+printed by the script.
+
+| | d | ARX | ARX + IOB/COB | EDMD | DMDc |
+|---|---|---|---|---|---|
+| Condition number | 3 | 204 | 186 | 182 | 183 |
+| | 7 | 196 | 169 | 161 | 172 |
+| | 14 | 197 | 165 | 157 | 169 |
+| | 21 | 190 | 157 | 152 | 167 |
+| Singular data matrices, of 150 | 3 | 13 | 13 | 13 | 12 |
+| | 7 | 3 | 3 | 3 | 3 |
+| | 14, 21 | 0 | 0 | 0 | 0 |
+| Effective degrees of freedom (rank for DMDc) | 3 | 37.9 | 30.9 | 36.4 | 29 |
+| | 21 | 49 | 39.4 | 49.2 | 39 |
+| Largest pole (ρ_g, ρ_g, ρ_M, ρ_A) | 3 | 0.956 | 0.960 | 0.965 | 1.000 |
+| | 21 | 0.963 | 0.964 | 0.970 | 1.000 |
+| Models with it above 1, of 600 | all | 3 | 0 | 0 | 248 |
+| Predictions outside [0, 1000], of 7,171,200 | 3 | 564 | 3494 | 1979 | 4811 |
+| | 7 | 334 | 1951 | 965 | 3319 |
+| | 14 | 278 | 2175 | 795 | 3748 |
+| | 21 | 142 | 2224 | 651 | 3683 |
+
+The pole of DMDc includes the constant, whose learned row is close to 1 ← 1; above 1 means
+by less than 10⁻⁴ in every case.
+
+Closure residual of EDMD, 1 − R² of one step, median:
+
+| d | g² | g·IOB | g·COB | IOB² | IOB·COB | COB² |
+|---|---|---|---|---|---|---|
+| 3 | 0.026 | 0.010 | 0.066 | 0.002 | 0.014 | 0.034 |
+| 7 | 0.024 | 0.011 | 0.072 | 0.003 | 0.017 | 0.039 |
+| 14 | 0.025 | 0.012 | 0.078 | 0.003 | 0.018 | 0.041 |
+| 21 | 0.027 | 0.011 | 0.082 | 0.003 | 0.019 | 0.042 |
+
+The post hoc analysis of the horizon (amendment of 2026-12-24) is in section 4.7 of
+`CONCLUSIONS.md`.
+
 ## Protocol amendments
 
 Before the freeze, the protocol may change; every change is logged here. After the
@@ -1372,4 +1411,5 @@ freeze, any deviation is logged here and reported, never hidden.
 | 2026-12-23 | After the opening: the section "Official results" and the status note at the top added. No definition, test, margin, grid or model was changed after the freeze, and nothing was refitted. |
 | 2026-12-24 | After the opening: the descriptive analyses implemented in `glukoop/descriptive.py` and `scripts/describe.py`, as defined in Stage 7 before the opening, rehearsed on seed 0 and then run on the official predictions; their results added to "Official results". No test was run on them. `protocol-freeze` was pushed on this day. |
 | 2026-12-24 | After the opening, following an external review. (1) The diagnostics that Stages 1 and 4 promise for every fitted model, and that were missing from the results, are computed by `scripts/diagnostics.py` from the saved models; the rank is given as the number of singular data matrices. (2) **Post hoc**, to explain why the gain of EDMD shrinks from 30 to 120 minutes: δ at 30, 60 and 120 minutes over the origins with no input before the target, and the share of the variance of each product missed after 1, 6, 12 and 24 steps, by the propagated product and by the product rebuilt from the propagated signals. Defined and rehearsed on seed 0, written here before being run on the official predictions; no test is run. (3) A clarification of Stage 4: the statement that EDMD can never have a higher penalized loss holds for the one-step training loss only, not for the 12-step error that is scored. |
+| 2026-12-24 | After the opening: results of `scripts/diagnostics.py` added. Exploratory trials for the next phase added in `scripts/pilots.py`, on the development replicate only: other ways to train the models and a wider grid. They showed that the frozen grid was too narrow; the official evaluation was not rerun and no result changes. |
 | 2026-12-25 | Stage 8 written, with the first version of the interface (`app/`). It only shows saved results: no analysis, model or number changes. |

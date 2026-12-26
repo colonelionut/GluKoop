@@ -110,6 +110,7 @@ app/                   Stage 8: the graphical interface (PyQt6 + matplotlib)
   charts.py            the charts
   window.py            the window, its tabs and the replay
 scripts/
+  pilots.py            exploratory trials, development replicate only
   make_demo.py         Stage 8: copies a few official files to demo/
   check_runs.py        checks the 180 simulation files of the primary grid
   make_audit_figures.py  figures of the simulator audit

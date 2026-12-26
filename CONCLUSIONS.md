@@ -350,6 +350,45 @@ days, has learned that insulin raises glucose.** This hardly hurts prediction, b
 meals and boluses come together, but such a model must not be used to choose insulin
 doses. The quadratic terms do not solve this.
 
+### 4.7 Why the gain fades with the horizon
+
+**Post hoc**, after an external review; no test. Over all prediction times, the gain of
+EDMD shrinks from 30 to 120 minutes. Two explanations were possible: unknown meals and
+insulin cover it, or the quadratic terms, exact only at the start, go stale while the
+prediction runs forward. The second set of rows keeps only the times with no input at all
+before the target, so the first explanation cannot act there. Estimates of δ and,
+in brackets, how many of the 30 patients gain:
+
+| Times | Horizon | d = 3 | 7 | 14 | 21 |
+|---|---|---|---|---|---|
+| All | 30 min | −0.3% (15) | −1.3% (22) | −1.6% (26) | −1.4% (26) |
+| All | 60 min | +0.3% (13) | −0.3% (16) | −0.6% (18) | −0.6% (19) |
+| All | 120 min | +0.3% (11) | −0.3% (14) | −0.5% (17) | −0.1% (16) |
+| No input before the target | 30 min | −0.8% (16) | −1.7% (20) | −1.7% (26) | −1.5% (27) |
+| No input before the target | 60 min | −0.2% (15) | −2.4% (16) | −2.2% (22) | −2.3% (24) |
+| No input before the target | 120 min | +0.5% (13) | −2.6% (19) | −2.8% (19) | −2.5% (18) |
+
+- **Without new inputs, the gain does not fade.** From 7 days on it stays at about 2–3% up
+  to two hours. This supports the first explanation. The times kept differ from one horizon
+  to the next, so the rows are not a perfect comparison.
+- **The quadratic terms do go stale.** The product glucose × IOB, carried forward by the
+  model, misses 14% of its variance after 30 minutes, 25% after 60 and 77% after 120
+  (d = 21). Rebuilding it from the predicted glucose and IOB would miss 9%, 16% and 43%.
+  Yet in a quick trial on replicate 0, rebuilding the products at every step did not improve
+  the predictions at 60 minutes.
+- **One step ahead, the dictionary is almost closed:** the products miss 0.3–8% of their
+  variance in 5 minutes.
+
+### 4.8 Health of the fitted models
+
+- **Conditioning.** The median condition number is 150–200 for every model. With 3 days,
+  the data matrix is singular in 13 of 150 cases (12 for DMDc), and with 7 days in 3:
+  insulin and carbohydrates are then exactly collinear. With 14 and 21 days, never.
+- **Stability.** No EDMD or ARX + IOB/COB model is unstable; ARX is in 3 of 600 fits, by
+  less than 0.2%.
+- **Impossible predictions.** Of all predictions up to 2 hours, below 0.03% for EDMD and
+  0.05% for ARX + IOB/COB fall outside 0–1000 mg/dL. They were kept as they are.
+
 ## 5. Every situation at a glance
 
 | Situation | Does EDMD win? | Size |
@@ -428,7 +467,8 @@ errors when singular values were equal. EDMD and ARX were not affected.
   identified.
 - **Two edges of the grid are chosen often** on replicate 0: q = 24 (2 hours of
   inputs) in 58–73% of cases and λ = 10⁻⁴ in 49–53%, at similar rates for EDMD and
-  ARX + IOB/COB. Better values may lie outside the grid. It was kept as planned.
+  ARX + IOB/COB. It was kept as planned, which turned out to cost accuracy (section 8,
+  point 11).
 
 ## 8. Limits
 
@@ -462,6 +502,13 @@ errors when singular values were equal. EDMD and ARX were not affected.
    is realistic, exactly where EDMD gains most (section 4.5).
 10. **RMSE is not safety.** All models overestimate glucose when it is below 70 mg/dL
    (section 4.6), and the detection of hypoglycemia was not evaluated.
+11. **The grid was too narrow.** A check on replicate 0, after the results, allowed input
+   lags up to 4 hours and λ down to 10⁻⁶. From 7 days on, the test error of both models fell
+   by about 5%, and δ stayed between −1.2% and +0.2%. So both models could have been better,
+   while the comparison between them hardly changed. The official data were not rerun.
+12. **One-step training.** In another trial on replicate 0, fitting the models directly for
+   the 60-minute target lowered the error of the linear model by about 6%, far more than
+   the quadratic terms do. How a model is trained matters more here than its dictionary.
 
 ## 9. What can and cannot be claimed
 
@@ -479,7 +526,7 @@ errors when singular values were equal. EDMD and ARX were not affected.
 - "Koopman is better for children": a post hoc observation on 10 virtual patients;
 - "the two models are equally good for every patient";
 - "Koopman does not work", or "the nonlinearity does not matter";
-- "future meals cause the lost gain": consistent with the data, but not isolated;
+- "future meals cause the lost gain": supported by sections 4.1 and 4.7, but not proved;
 - anything about real patients.
 
 ## 10. Could EDMD do better on real data?
@@ -536,6 +583,8 @@ published values, and patients never used in development.
 | 3, 4.2, 4.3 | `scripts/analyze.py`, `data/evaluation/official/results.json` |
 | 4.1 | `scripts/quiet_origins.py`, `data/evaluation/official/quiet_origins.json` |
 | 4.4 | the p-values above, multiplied by 8 |
+| 4.7, 4.8 | `scripts/diagnostics.py`, `data/evaluation/official/diagnostics.json` |
+| 4.7 (rebuilding), 8.11, 8.12 | `scripts/pilots.py`, replicate 0 only, exploratory |
 | 4.6 | `scripts/describe.py`, `scripts/describe_figures.py`, `data/evaluation/official/descriptive.json` |
 | 4.5 | the δ of each patient in the two JSON files above; group table from `docs/primary_simulation.md` |
 | 6 | the same scripts with `--rehearsal`; `scripts/harness_checks.py`; `pytest` |
