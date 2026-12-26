@@ -298,7 +298,7 @@ class MainWindow(QMainWindow):
         verdict, means = table(), table()
         fill(
             verdict,
-            ["Typical difference δ", "95% interval", "Conclusion"],
+            ["Typical δ", "95% interval", "Conclusion"],
             [
                 (
                     f"{r['d']} days",
@@ -311,22 +311,26 @@ class MainWindow(QMainWindow):
                 for r in primary["results"]
             ],
         )
+        for j in (1, 2):
+            verdict.horizontalHeader().setSectionResizeMode(
+                j, QHeaderView.ResizeMode.ResizeToContents
+            )
         fill(
             means,
-            [f"{d} days" for d in results["d"]],
+            [f"{d} d" for d in results["d"]],
             [
                 (NAMES[name], [f"{x:.2f}" for x in values])
                 for name, values in results["mean_rmse_gp_60"].items()
             ],
         )
         tables = QHBoxLayout()
-        for text, widget in (
-            ("Primary comparison", verdict),
-            ("Mean RMSE at 60 minutes, mg/dL", means),
+        for text, widget, width in (
+            ("Primary comparison", verdict, 6),
+            ("Mean RMSE at 60 minutes, mg/dL, by days", means, 5),
         ):
             box = QGroupBox(text)
             QVBoxLayout(box).addWidget(widget)
-            tables.addWidget(box)
+            tables.addWidget(box, width)
         layout.addWidget(title)
         layout.addWidget(self.delta, 3)
         layout.addLayout(tables, 2)

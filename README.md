@@ -11,9 +11,10 @@ patients from the UVA/Padova simulator (`simglucose`). It asks one question:
 
 The full study design (pre-registered decisions, statistics, phases) is in
 [`PROTOCOL.md`](PROTOCOL.md), the interpretation of the results in
-[`CONCLUSIONS.md`](CONCLUSIONS.md). This file covers installing and running the code.
-For the interpretation of the results, limitations and future work, see
-[OVERVIEW.md](OVERVIEW.md)
+[`CONCLUSIONS.md`](CONCLUSIONS.md). For a short presentation of the whole project
+(method, results, limits, future work, usage of AI), start with
+[`OVERVIEW.md`](OVERVIEW.md). This file covers installing and running the code.
+
 ## Result
 
 **Not within 21 days, in this simulator.** At 60 minutes, EDMD and the best linear
@@ -100,7 +101,7 @@ tests/
   test_filters.py, test_data.py, test_time_constants.py, test_predictor_inputs.py,
   test_predictors.py, test_edmd.py, test_dmdc.py, test_tuning.py,
   test_evaluation.py, test_stats.py, test_quiet_origins.py, test_descriptive.py,
-  test_diagnostics.py
+  test_diagnostics.py, test_app.py
   test_second_implementation.py  the statistics and the tuning, written a second time
   koopman_data.py      synthetic data shared by test_edmd.py and test_dmdc.py (no tests)
 app/                   Stage 8: the graphical interface (PyQt6 + matplotlib)
@@ -134,8 +135,10 @@ docs/
   time_constants.md          the IOB/COB time constants, with the table of the 30 patients
   lockbox.sha256             SHA-256 hash of every lockbox file
   lockbox_access.log         the opening of the lockbox
+demo/                  6 patients and the official results, for the interface
 data/                  simulation output (not tracked by git), see "Data"
 check_drift.py         Stage 1 check: 24-hour steady-state drift of all patients
+OVERVIEW.md            the project in short: start here
 PROTOCOL.md            study protocol (pre-registration), official results, amendments
 CONCLUSIONS.md         what the results mean, and their limits
 requirements.txt       pinned environment
@@ -150,6 +153,7 @@ The simulation files are not tracked by git. Their layout:
 data/raw/primary/<name>.npz     the 29-day originals, read by split_lockbox.py only
 data/primary/train/<name>.npz   days 1-22: training days and embargo
 data/primary/lockbox/<name>.npz days 23-29: the test days
+data/evaluation/official/       signals, models, predictions and results
 ```
 
 There are 180 files, one per patient and replicate (replicate 0 is the
@@ -160,6 +164,14 @@ opened once, by the final evaluation script, only after `protocol-freeze`;
 `docs/lockbox.sha256` records the hash of every lockbox file, and the opening is
 logged in `docs/lockbox_access.log` (see "Lockbox and development data" in the
 protocol).
+
+The data and the fitted models of all 30 patients can be downloaded (73 MB) from
+[the `data-v1` release](https://github.com/colonelionut/GluKoop/releases/download/data-v1/glukoop_data.tar.gz).
+Extract the archive in the project folder: `tar xzf glukoop_data.tar.gz`. It is
+optional, since the interface also works with `demo/`. The predictions are not
+included; in a git clone, `scripts/evaluate.py --resume` computes them again.
+
+SHA-256: `b5983d1f7ded8a50bcd67e7d772e81320038fb9ac952860f817d2b4b6cd87c22`
 
 ## Predictors
 
@@ -233,7 +245,6 @@ On real data, then, Koopman is roughly equivalent to linear predictors. This is
 consistent with the equivalence margin of the protocol (+-5%), but it is not a
 test of it, and the primary analysis does not guarantee the same ordering on
 real data (see "Limitations" in the protocol).
-
 
 ## Running
 

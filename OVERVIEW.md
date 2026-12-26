@@ -90,13 +90,13 @@ shows that the typical difference lies between -5% and +5%. At 21 days, the typi
 difference is -0.6%, with a 95% confidence interval from -1.6% to 0.0%, well inside the
 margin.
 
-In secondary analyses, EDMD does have a small advantage from 7 days of data on:
+In secondary analyses, EDMD does have a small advantage from 14 days of data on:
 
 - about 1.5% at 30 minutes;
 - about 2% at 60 minutes, when no meal, rescue or bolus comes in the predicted
   hour.
 
-The evidence for these two gains is weakest at 7 days and strongest at 21.
+At 7 days, the evidence for both is borderline.
 
 More can be seen in the first table in `README.md`; the full results are in
 `CONCLUSIONS.md`.
