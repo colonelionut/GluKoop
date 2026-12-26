@@ -1,10 +1,11 @@
-"""Stage 8: copy a few official files to demo/, small enough to hand in.
+"""Stage 8: copy part of the official files to demo/, small enough to hand in.
 
     PYTHONPATH=. python scripts/make_demo.py
 
 The interface reads data/evaluation/official/ if it exists and demo/
-otherwise. The patients were chosen to show different cases, not to favor a
-model: EDMD gains on child#005 and loses on child#003.
+otherwise. The demo has replicate 1 of all 30 patients, and replicate 2 of the
+six below. These were chosen to show different cases, not to favor a model:
+EDMD gains on child#005 and loses on child#003.
 """
 
 import shutil
@@ -13,7 +14,7 @@ import sys
 from app.store import DEMO, OFFICIAL
 from glukoop.runner import jobs, patients
 
-NAMES = (
+TWICE = (
     "child#003",
     "child#005",
     "adolescent#001",
@@ -21,14 +22,17 @@ NAMES = (
     "adult#001",
     "adult#002",
 )
-REPLICATES = (1, 2)
 
 
 def main():
-    indices = [i for i, p in enumerate(patients()) if p.name in NAMES]
+    twice = [i for i, p in enumerate(patients()) if p.name in TWICE]
+    chosen = [
+        *jobs(replicates=[1]),
+        *jobs(replicates=[2], patient_indices=twice),
+    ]
     files = [
         job.path(OFFICIAL / folder)
-        for job in jobs(replicates=REPLICATES, patient_indices=indices)
+        for job in chosen
         for folder in ("signals", "models")
     ]
     files.append(OFFICIAL / "results.json")

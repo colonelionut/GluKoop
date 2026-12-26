@@ -112,7 +112,7 @@ app/                   Stage 8: the graphical interface (PyQt6 + matplotlib)
   window.py            the window, its tabs and the replay
 scripts/
   pilots.py            exploratory trials, development replicate only
-  make_demo.py         Stage 8: copies a few official files to demo/
+  make_demo.py         Stage 8: copies part of the official files to demo/
   check_runs.py        checks the 180 simulation files of the primary grid
   make_audit_figures.py  figures of the simulator audit
   split_lockbox.py     Stage 3: splits every file into training and lockbox parts
@@ -135,7 +135,7 @@ docs/
   time_constants.md          the IOB/COB time constants, with the table of the 30 patients
   lockbox.sha256             SHA-256 hash of every lockbox file
   lockbox_access.log         the opening of the lockbox
-demo/                  6 patients and the official results, for the interface
+demo/                  all 30 patients, one or two replicates, for the interface
 data/                  simulation output (not tracked by git), see "Data"
 check_drift.py         Stage 1 check: 24-hour steady-state drift of all patients
 OVERVIEW.md            the project in short: start here
@@ -296,8 +296,9 @@ eigenvalues and the official results.
 The interface reads `data/evaluation/official/` if it exists, and `demo/` otherwise;
 another folder is given with `--root`. `--theme` chooses the look:
 `blackboard` (default), `monitor` or `paper`. The window draws its own title bar; with
-`--native-frame` the system draws it. The demo files (6 patients, 2 replicates) are
-copied from the official ones by `PYTHONPATH=. python scripts/make_demo.py`.
+`--native-frame` the system draws it. The demo files (replicate 1 of all 30
+patients, replicate 2 of six of them) are copied from the official ones by
+`PYTHONPATH=. python scripts/make_demo.py`.
 
 On Ubuntu or WSL2, Qt also needs `sudo apt install libxcb-cursor0`.
 
