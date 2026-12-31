@@ -1,5 +1,9 @@
 # GluKoop
 
+**Repository:** <https://github.com/colonelionut/GluKoop>
+
+**Author:** Ionuț-Alexandru Colonel, group 324CD (individual project, DPP)
+
 People with type 1 diabetes dose insulin based on where their blood glucose is
 heading, so artificial pancreas systems rely on personalized models that predict
 glucose, usually linear ones. GluKoop compares a Koopman-based predictor (structured
@@ -14,6 +18,32 @@ The full study design (pre-registered decisions, statistics, phases) is in
 [`CONCLUSIONS.md`](CONCLUSIONS.md). For a short presentation of the whole project
 (method, results, limits, future work, usage of AI), start with
 [`OVERVIEW.md`](OVERVIEW.md). This file covers installing and running the code.
+
+## The application
+
+A desktop application replays the glucose forecasts of five models on 30 virtual
+patients. You choose the patient, the days of training data, the horizon and the
+models, then watch the forecasts next to the true glucose. Other tabs show the
+parameters of the models, their eigenvalues and the results of the study.
+
+![Forecasts of two models next to the true glucose](docs/screenshots/forecast.jpg)
+
+![Results of the study](docs/screenshots/study_results.jpg)
+
+**Quick start** (Linux, macOS or WSL, Python 3.12 or newer):
+
+```bash
+make install
+make run
+```
+
+The files in `demo/` are enough; nothing else has to be downloaded. On Ubuntu or WSL,
+Qt also needs `sudo apt install libxcb-cursor0`. The commands without `make` are in
+"Installation" and "Running".
+
+**Languages and technologies:** Python; PyQt6 and matplotlib (interface, charts); NumPy
+and SciPy (models, statistics); pandas and `simglucose` (virtual patients); pytest and
+ruff (tests, code style); Git and GitHub.
 
 ## Result
 
@@ -104,6 +134,7 @@ tests/
   test_diagnostics.py, test_app.py
   test_second_implementation.py  the statistics and the tuning, written a second time
   koopman_data.py      synthetic data shared by test_edmd.py and test_dmdc.py (no tests)
+Makefile               make install, make run, make test
 app/                   Stage 8: the graphical interface (PyQt6 + matplotlib)
   store.py             reads the saved signals, models and results; no Qt
   theme.py             the looks: colors, fonts, equations
@@ -135,6 +166,7 @@ docs/
   time_constants.md          the IOB/COB time constants, with the table of the 30 patients
   lockbox.sha256             SHA-256 hash of every lockbox file
   lockbox_access.log         the opening of the lockbox
+  screenshots/               the interface
 demo/                  all 30 patients, one or two replicates, for the interface
 data/                  simulation output (not tracked by git), see "Data"
 check_drift.py         Stage 1 check: 24-hour steady-state drift of all patients
@@ -210,6 +242,34 @@ pred = edmd.predict(model, series, validation_origins())  # (276, 24), mg/dL
 `pred[:, h - 1]` is the prediction h steps (5 h minutes) after each origin. The
 values of p, q and lam are only an example: the configuration is selected in
 Stage 5. The definitions are in Stage 4 of the protocol.
+
+## Contribution
+
+This is an individual project: the idea, the research question, the design decisions, the
+official run and the review of the results are mine. I worked with AI assistants (Claude,
+and Gemini in the early phase), which also wrote part of the code, most of the tests and
+the interface. What was done by whom, file by file, is in "Usage of AI" in
+[`OVERVIEW.md`](OVERVIEW.md).
+
+## Difficulties and how they were solved
+
+- **The simulator gave impossible data.** Some virtual children fell to a glucose of
+  0 mg/dL and stayed there, because it has no natural defense against hypoglycemia. A
+  treatment rule was added (15 g of fast carbohydrates below 70 mg/dL) before any model
+  saw the data.
+- **`simglucose` does not install on current Python.** It demands a version of `gym` that
+  no longer installs. Every package is pinned and installed with `--no-deps`.
+- **DMDc gave different results on two computers.** The cut in the SVD could fall among
+  equal singular values, where rounding errors decide the model. Such a group is now kept
+  whole.
+- **A fair comparison.** Against a simple linear model, EDMD seemed 5-7% better. Most of
+  that came from knowing the active insulin and carbohydrates, so the main comparison
+  uses a linear model that knows them, too.
+- **Not fooling ourselves.** The test data were locked, and the rules were fixed before
+  they were opened, once.
+
+The mistakes that could not be fixed, such as a tuning grid that was too narrow, are in
+"Mistakes made during the research" in [`OVERVIEW.md`](OVERVIEW.md).
 
 ## Related exploratory work
 
